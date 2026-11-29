@@ -28,6 +28,10 @@ bunx typedoc --readme none index.ts
 bunx tsc --noEmit
 ```
 
+## Coverage
+
+Line coverage is about 77.6% (`bun test --coverage --coverage-reporter=lcov`, lcov in `coverage/lcov.info`), below the org default of 80%, so `.github/workflows/validate-bun-library-pr.yml` passes `coverage-total-min: 75` to the shared workflow. The patch threshold is the org default. README badges (version, coverage, docs, license) are SVGs on the `badges` branch, written by the release workflow.
+
 ## Entry points
 
 The package has two subpath exports targeting different audiences:
