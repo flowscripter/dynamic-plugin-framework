@@ -1,10 +1,10 @@
 # dynamic-plugin-framework
 
-[![version](https://img.shields.io/github/v/release/flowscripter/dynamic-plugin-framework?sort=semver)](https://github.com/flowscripter/dynamic-plugin-framework/releases)
-[![build](https://img.shields.io/github/actions/workflow/status/flowscripter/dynamic-plugin-framework/release-bun-library.yml)](https://github.com/flowscripter/dynamic-plugin-framework/actions/workflows/release-bun-library.yml)
-[![coverage](https://codecov.io/gh/flowscripter/dynamic-plugin-framework/branch/main/graph/badge.svg?token=EMFT2938ZF)](https://codecov.io/gh/flowscripter/dynamic-plugin-framework)
-[![docs](https://img.shields.io/badge/docs-API-blue)](https://flowscripter.github.io/dynamic-plugin-framework/index.html)
-[![license: MIT](https://img.shields.io/github/license/flowscripter/dynamic-plugin-framework)](https://github.com/flowscripter/dynamic-plugin-framework/blob/main/LICENSE)
+[![version](https://raw.githubusercontent.com/flowscripter/dynamic-plugin-framework/badges/version.svg)](https://github.com/flowscripter/dynamic-plugin-framework/releases)
+[![build](https://github.com/flowscripter/dynamic-plugin-framework/actions/workflows/release-bun-library.yml/badge.svg?branch=main)](https://github.com/flowscripter/dynamic-plugin-framework/actions/workflows/release-bun-library.yml)
+[![coverage](https://raw.githubusercontent.com/flowscripter/dynamic-plugin-framework/badges/coverage.svg)](https://github.com/flowscripter/dynamic-plugin-framework/actions/workflows/release-bun-library.yml?query=branch%3Amain)
+[![docs](https://raw.githubusercontent.com/flowscripter/dynamic-plugin-framework/badges/docs.svg)](https://flowscripter.github.io/dynamic-plugin-framework/index.html)
+[![license](https://raw.githubusercontent.com/flowscripter/dynamic-plugin-framework/badges/license.svg)](https://github.com/flowscripter/dynamic-plugin-framework/blob/main/LICENSE)
 
 > Dynamic plugin framework for Bun based on Javascript Modules and import()
 > function
