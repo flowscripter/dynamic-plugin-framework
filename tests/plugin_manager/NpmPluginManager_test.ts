@@ -515,10 +515,16 @@ describe("NpmPluginManager", () => {
   describe("pluginManager injection", () => {
     class MockPluginManager implements PluginManager {
       public registerExtensionsCalls: string[] = [];
+      public refreshCalls = 0;
       public instantiateCalls: string[] = [];
 
       registerExtensions(extensionPoint: string): Promise<void> {
         this.registerExtensionsCalls.push(extensionPoint);
+        return Promise.resolve();
+      }
+
+      refresh(): Promise<void> {
+        this.refreshCalls++;
         return Promise.resolve();
       }
 
@@ -542,6 +548,9 @@ describe("NpmPluginManager", () => {
 
       await manager.registerExtensions("ep1");
       expect(mockPluginManager.registerExtensionsCalls).toEqual(["ep1"]);
+
+      await manager.refresh();
+      expect(mockPluginManager.refreshCalls).toEqual(1);
 
       const results = await manager.getRegisteredExtensions("ep1");
       expect(results.length).toEqual(1);

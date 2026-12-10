@@ -8,6 +8,10 @@ const PLUGIN_1_URL =
   "file://" +
   path.join(path.dirname(Bun.fileURLToPath(import.meta.url)), "../fixtures/ValidPlugin1.ts");
 
+const PLUGIN_2_URL =
+  "file://" +
+  path.join(path.dirname(Bun.fileURLToPath(import.meta.url)), "../fixtures/ValidPlugin2.ts");
+
 describe("DefaultPluginManager Tests", () => {
   test("Register without a plugin repository does not fail", async () => {
     const defaultPluginManager = new DefaultPluginManager([]);
@@ -71,5 +75,65 @@ describe("DefaultPluginManager Tests", () => {
     )) as ExtensionPoint1;
 
     expect(instance.sayHello()).toEqual("hello");
+  });
+
+  test("Refresh registers a plugin added after the first scan and it can be instantiated", async () => {
+    const urlsAndExtensionPoints = new Set([
+      { url: PLUGIN_1_URL, extensionPoints: [EXTENSION_POINT_1] },
+    ]);
+    const defaultPluginManager = new DefaultPluginManager([
+      new UrlListPluginRepository(urlsAndExtensionPoints),
+    ]);
+
+    await defaultPluginManager.registerExtensions(EXTENSION_POINT_1);
+    expect((await defaultPluginManager.getRegisteredExtensions(EXTENSION_POINT_1)).length).toEqual(
+      1,
+    );
+
+    urlsAndExtensionPoints.add({ url: PLUGIN_2_URL, extensionPoints: [EXTENSION_POINT_1] });
+    await defaultPluginManager.refresh();
+
+    const extensionInfos = await defaultPluginManager.getRegisteredExtensions(EXTENSION_POINT_1);
+    expect(extensionInfos.map((info) => info.extensionHandle).sort()).toEqual(
+      [`0:${PLUGIN_1_URL}:0`, `0:${PLUGIN_2_URL}:0`].sort(),
+    );
+
+    const added = extensionInfos.find((info) => info.extensionHandle.includes("ValidPlugin2"))!;
+    const instance = (await defaultPluginManager.instantiate(
+      added.extensionHandle,
+    )) as ExtensionPoint1;
+    expect(instance.sayHello()).toEqual("hello again");
+  });
+
+  test("Refresh with no changes registers no duplicates", async () => {
+    const urlListPluginRepository = new UrlListPluginRepository(
+      new Set([{ url: PLUGIN_1_URL, extensionPoints: [EXTENSION_POINT_1] }]),
+    );
+    const defaultPluginManager = new DefaultPluginManager([urlListPluginRepository]);
+
+    await defaultPluginManager.registerExtensions(EXTENSION_POINT_1);
+    await defaultPluginManager.refresh();
+    await defaultPluginManager.refresh();
+
+    const extensionInfos = await defaultPluginManager.getRegisteredExtensions(EXTENSION_POINT_1);
+    expect(extensionInfos.length).toEqual(1);
+
+    const instance = (await defaultPluginManager.instantiate(
+      extensionInfos[0]!.extensionHandle,
+    )) as ExtensionPoint1;
+    expect(instance.sayHello()).toEqual("hello");
+  });
+
+  test("Refresh before any extension point is registered registers nothing", async () => {
+    const urlListPluginRepository = new UrlListPluginRepository(
+      new Set([{ url: PLUGIN_1_URL, extensionPoints: [EXTENSION_POINT_1] }]),
+    );
+    const defaultPluginManager = new DefaultPluginManager([urlListPluginRepository]);
+
+    await defaultPluginManager.refresh();
+
+    expect((await defaultPluginManager.getRegisteredExtensions(EXTENSION_POINT_1)).length).toEqual(
+      0,
+    );
   });
 });

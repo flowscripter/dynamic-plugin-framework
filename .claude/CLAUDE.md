@@ -59,3 +59,4 @@ The package has two subpath exports targeting different audiences:
 1. Host calls `pluginManager.registerExtensions(EXTENSION_POINT_ID)` -- scans all repositories
 2. Host calls `pluginManager.getRegisteredExtensions(EXTENSION_POINT_ID)` -- returns `ExtensionInfo[]`
 3. Host selects an entry and calls `pluginManager.instantiate(handle, hostData)` -- dynamic imports plugin, invokes factory
+4. After installing a plugin, host calls `pluginManager.refresh()` -- rescans every registered extension point and registers only unknown handles (add-only: upgrades and removals need a process restart because `import()` is cached; `?v=` cache-busting does not work for `file://` in Bun)
