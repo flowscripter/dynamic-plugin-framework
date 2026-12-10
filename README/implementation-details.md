@@ -369,6 +369,7 @@ classDiagram
     class PluginManager {
         <<interface>>
         registerExtensions(extensionPoint) void
+        refresh() void
         getRegisteredExtensions(extensionPoint) ExtensionInfo[]
         instantiate(handle, hostData?) Extension
     }
@@ -475,6 +476,12 @@ sequenceDiagram
     deactivate Manager
 ```
 
+## Refreshing After an Install
+
+`refresh()` scans again for every Extension Point already registered with `registerExtensions()` and registers only Extensions whose handle (`<repositoryIndex>:<pluginId>:<extensionId>`) is not yet known. A host calls it after installing a plugin so the new plugin's Extensions can be used without restarting the process. Extensions found again keep their handle and are skipped, so refreshing when nothing has changed registers nothing.
+
+Refresh only adds. An upgraded plugin keeps running its old module, because the runtime caches `import()` by URL and a query string does not bypass that cache for `file://` URLs in Bun. A removed plugin's Extensions stay registered. Both changes apply when the host process restarts.
+
 ## Marketplace Plugin Discovery, Installation and Instantiation Flow
 
 The following sequence diagram shows the flow for using `NpmPluginManager` to search, install, and instantiate plugins from the npm marketplace:
@@ -499,6 +506,7 @@ sequenceDiagram
     Manager->>Manager: bun add <package>
     deactivate Manager
     HostApp->>Manager: registerExtensions(EXTENSION_POINT)
+    Note over HostApp,Manager: if EXTENSION_POINT was already registered, call refresh() instead
     activate Manager
     Manager->>LocalRepo: scanForExtensions(EXTENSION_POINT)
     LocalRepo-->>Manager: ExtensionEntry[]
