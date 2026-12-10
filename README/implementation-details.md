@@ -110,6 +110,10 @@ Any plugin (fetched or from `node_modules`) which imports that specifier then
 receives the host's namespace. This is implemented with Bun virtual modules
 (`Bun.plugin` and `build.module`), which work in plain `bun`, `bun test` and
 `bun build --compile` executables, from any working directory.
+`tests/shared/CompiledHost_test.ts` covers the compiled case: it builds a host
+with `bun build --compile`, serves a bundle built with `--external`, and checks
+that the bundle loads with `instanceof` intact when the host registers the
+module, and is rejected by the preflight when it does not.
 
 Rules and limits:
 
