@@ -52,6 +52,7 @@ The package has two subpath exports targeting different audiences:
 - `src/shared/SharedModules.ts` -- process-global registry (`registerSharedModules` via Bun virtual modules, `describeSharedModules` for browsers); `src/shared/Runtime.ts` -- `isBunRuntime()` (spied in tests; the `Bun` global cannot be stubbed)
 - `tests/fixtures/` -- valid and invalid plugin fixtures used by unit tests
 - `tests/plugin_manager/` -- unit tests mirroring the `src/plugin_manager/` structure
+- `tests/shared/CompiledHost_test.ts` -- functional test: compiles a host with `bun build --compile` (generated sources and a fake shared package in a temp dir) and loads an `--external` bundle served over HTTP into a cache folder with no `node_modules`
 
 ### Key flow
 
