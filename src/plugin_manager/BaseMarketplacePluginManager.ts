@@ -38,7 +38,7 @@ export default abstract class BaseMarketplacePluginManager<
    * @param remotes marketplace repositories used for search and as install sources.
    * @param local repository used to load installed plugins.
    * @param pluginManager optional {@link PluginManager} to delegate {@link registerExtensions},
-   * {@link getRegisteredExtensions} and {@link instantiate} to. Defaults to a
+   * {@link refresh}, {@link getRegisteredExtensions} and {@link instantiate} to. Defaults to a
    * {@link DefaultPluginManager} backed by `local`. Provide this to supply a custom
    * {@link PluginManager} implementation.
    */
@@ -125,6 +125,10 @@ export default abstract class BaseMarketplacePluginManager<
 
   public registerExtensions(extensionPoint: string): Promise<void> {
     return this.pluginManager.registerExtensions(extensionPoint);
+  }
+
+  public refresh(): Promise<void> {
+    return this.pluginManager.refresh();
   }
 
   public getRegisteredExtensions(extensionPoint: string): Promise<ReadonlyArray<ExtensionInfo>> {

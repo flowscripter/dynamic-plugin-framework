@@ -39,12 +39,31 @@ export default class DefaultPluginManager implements PluginManager {
     }
 
     await this.extensionPointRegistry.register(extensionPoint);
+    await this.scan(extensionPoint);
+  }
 
+  /**
+   * @inheritDoc
+   *
+   * Extensions are identified by `<repositoryIndex>:<pluginId>:<extensionId>`, so an Extension
+   * found again by a later scan keeps its handle and is skipped.
+   */
+  public async refresh(): Promise<void> {
+    const extensionPoints = [...(await this.extensionPointRegistry.getAll())];
+    for (const extensionPoint of extensionPoints) {
+      await this.scan(extensionPoint);
+    }
+  }
+
+  private async scan(extensionPoint: string): Promise<void> {
     for (let i = 0; i < this.pluginRepositories.length; i++) {
       const pluginRepository = this.pluginRepositories[i]!;
       for await (const extensionEntry of pluginRepository.scanForExtensions(extensionPoint)) {
         const extensionHandle = `${i}:${extensionEntry.pluginId}:${extensionEntry.extensionId}`;
 
+        if (this.pluginRepositoriesByExtensionHandle.has(extensionHandle)) {
+          continue;
+        }
         this.pluginRepositoriesByExtensionHandle.set(extensionHandle, pluginRepository);
         await this.extensionRegistry.register(extensionHandle, extensionEntry);
       }
