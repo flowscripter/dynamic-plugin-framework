@@ -21,7 +21,7 @@ import type {
 _NPM Based Plugin Loading_
 
 When building a plugin that will be consumed via `node_modules` (i.e.
-using an `NpmPluginRepository` in the host application) transpile with `tsc`:
+using an [`NpmPluginRepository`](https://flowscripter.github.io/dynamic-plugin-framework/classes/NpmPluginRepository.html) in the host application) transpile with `tsc`:
 
 ```json
 {
@@ -45,13 +45,13 @@ regular `dependencies` resolve from `node_modules` the same way.
 _URL Based Plugin Loading_
 
 If the plugin is meant to be fully self-contained and loaded via URL/CDN rather
-than `node_modules` (i.e. using a `UrlListPluginRepository` in the host
+than `node_modules` (i.e. using a [`UrlListPluginRepository`](https://flowscripter.github.io/dynamic-plugin-framework/classes/UrlListPluginRepository.html) in the host
 application) then bundle (e.g. `bun build`). A host-supplied package which
 is only referenced via `import type` is fully erased at compile time, so it
 can be marked `--external` and `peerDependency` as a guardrail. A host-supplied
 package with a real value import (for example a class used with `instanceof`
 across the plugin boundary) can also be marked `--external` and
-`peerDependency`, provided the host supplies it with `registerSharedModules`
+`peerDependency`, provided the host supplies it with [`registerSharedModules`](https://flowscripter.github.io/dynamic-plugin-framework/functions/registerSharedModules.html)
 (see [Shared Modules](#shared-modules)). Any other package with a value import
 must stay bundled.
 
@@ -83,8 +83,8 @@ import type { ExtensionInfo, PluginManager } from "@flowscripter/dynamic-plugin-
 
 ## Shared Modules
 
-A plugin loaded from a fetched file (`UrlListPluginRepository`,
-`HttpManifestPluginRepository`, `HttpPluginManager`) lives in a cache folder with
+A plugin loaded from a fetched file ([`UrlListPluginRepository`](https://flowscripter.github.io/dynamic-plugin-framework/classes/UrlListPluginRepository.html),
+[`HttpManifestPluginRepository`](https://flowscripter.github.io/dynamic-plugin-framework/classes/HttpManifestPluginRepository.html), [`HttpPluginManager`](https://flowscripter.github.io/dynamic-plugin-framework/classes/HttpPluginManager.html)) lives in a cache folder with
 no `node_modules`, so a bare import which the bundler left external (for
 example `@flowscripter/pluggable-io-framework-api`) cannot be resolved. A plugin
 installed under a separate prefix has the same problem in a different form: it
@@ -125,7 +125,7 @@ Rules and limits:
 - Matching is exact. `pkg/sub` must be registered separately from `pkg`.
 - The registered value is a snapshot of the namespace object. Later
   reassignment of a `let` export is not reflected.
-- `registerSharedModules` throws when not running under Bun.
+- [`registerSharedModules`](https://flowscripter.github.io/dynamic-plugin-framework/functions/registerSharedModules.html) throws when not running under Bun.
 - The `version` is supplied by the host. The framework does not read it.
 
 ### Fetched Bundle Preflight
@@ -135,7 +135,7 @@ Before a fetched bundle is imported, its imports are scanned with
 and is not registered is rejected: `loadPlugin` returns `isValidPlugin: false`
 with an error naming the specifier. This stops Bun resolving (or auto-installing)
 an unrelated npm package of the same name, and replaces a confusing resolution
-failure with a message pointing at `registerSharedModules`.
+failure with a message pointing at [`registerSharedModules`](https://flowscripter.github.io/dynamic-plugin-framework/functions/registerSharedModules.html).
 
 - The check runs on every load, so registering a module after a failed load
   makes the same cached file load.
@@ -170,7 +170,7 @@ evaluated, so it is the preflight which blocks an unregistered import.
 
 ### Browser Hosts
 
-`registerSharedModules` is not available in a browser. Use a native import map
+[`registerSharedModules`](https://flowscripter.github.io/dynamic-plugin-framework/functions/registerSharedModules.html) is not available in a browser. Use a native import map
 declared before any module script which depends on it:
 
 ```html
@@ -216,7 +216,7 @@ Rules and limits:
 
 ## Plugin API
 
-The following diagram provides an overview of the `Plugin` API:
+The following diagram provides an overview of the [`Plugin`](https://flowscripter.github.io/dynamic-plugin-framework/interfaces/Plugin.html) API:
 
 ```mermaid
 classDiagram
@@ -240,7 +240,7 @@ classDiagram
     ExtensionDescriptor --> ExtensionFactory: factory
 ```
 
-A `VersionedPlugin` extends `Plugin` with metadata that can be used by versioned repositories and installers without loading the plugin module:
+A [`VersionedPlugin`](https://flowscripter.github.io/dynamic-plugin-framework/interfaces/VersionedPlugin.html) extends [`Plugin`](https://flowscripter.github.io/dynamic-plugin-framework/interfaces/Plugin.html) with metadata that can be used by versioned repositories and installers without loading the plugin module:
 
 ```mermaid
 classDiagram
@@ -271,7 +271,7 @@ classDiagram
 
 ## PluginRepository API
 
-The framework provides a hierarchy of `PluginRepository` interfaces. The base interface is extended by `VersionedPluginRepository` (for repos with version metadata in a backing store) and further by `MarketplacePluginRepository` (for remote marketplaces):
+The framework provides a hierarchy of [`PluginRepository`](https://flowscripter.github.io/dynamic-plugin-framework/interfaces/PluginRepository.html) interfaces. The base interface is extended by [`VersionedPluginRepository`](https://flowscripter.github.io/dynamic-plugin-framework/interfaces/VersionedPluginRepository.html) (for repos with version metadata in a backing store) and further by [`MarketplacePluginRepository`](https://flowscripter.github.io/dynamic-plugin-framework/interfaces/MarketplacePluginRepository.html) (for remote marketplaces):
 
 ```mermaid
 classDiagram
@@ -349,7 +349,7 @@ classDiagram
 
 ## PluginInstaller API
 
-`PluginInstaller` provides the base install/uninstall contract for transferring plugins between repositories:
+[`PluginInstaller`](https://flowscripter.github.io/dynamic-plugin-framework/interfaces/PluginInstaller.html) provides the base install/uninstall contract for transferring plugins between repositories:
 
 ```mermaid
 classDiagram
@@ -362,7 +362,7 @@ classDiagram
 
 ## PluginManager API
 
-`DefaultPluginManager` handles standard plugin discovery and instantiation. `MarketplacePluginManager` extends the `PluginManager` API with search, install, uninstall, and update checking, delegating standard manager methods to an internal `DefaultPluginManager` backed by the local repository:
+[`DefaultPluginManager`](https://flowscripter.github.io/dynamic-plugin-framework/classes/DefaultPluginManager.html) handles standard plugin discovery and instantiation. [`MarketplacePluginManager`](https://flowscripter.github.io/dynamic-plugin-framework/interfaces/MarketplacePluginManager.html) extends the [`PluginManager`](https://flowscripter.github.io/dynamic-plugin-framework/interfaces/PluginManager.html) API with search, install, uninstall, and update checking, delegating standard manager methods to an internal [`DefaultPluginManager`](https://flowscripter.github.io/dynamic-plugin-framework/classes/DefaultPluginManager.html) backed by the local repository:
 
 ```mermaid
 classDiagram
@@ -415,7 +415,7 @@ classDiagram
 
 ## Registry API
 
-`DefaultPluginManager` tracks extension points and registered extensions via the `ExtensionPointRegistry` and `ExtensionRegistry` interfaces. In-memory implementations are used by default and alternatives can be supplied via the `DefaultPluginManager` constructor:
+[`DefaultPluginManager`](https://flowscripter.github.io/dynamic-plugin-framework/classes/DefaultPluginManager.html) tracks extension points and registered extensions via the [`ExtensionPointRegistry`](https://flowscripter.github.io/dynamic-plugin-framework/interfaces/ExtensionPointRegistry.html) and [`ExtensionRegistry`](https://flowscripter.github.io/dynamic-plugin-framework/interfaces/ExtensionRegistry.html) interfaces. In-memory implementations are used by default and alternatives can be supplied via the [`DefaultPluginManager`](https://flowscripter.github.io/dynamic-plugin-framework/classes/DefaultPluginManager.html) constructor:
 
 ```mermaid
 classDiagram
@@ -446,7 +446,7 @@ classDiagram
 
 ## Plugin Discovery and Instantiation Flow
 
-The following sequence diagram shows the flow for using `DefaultPluginManager` directly with a `UrlListPluginRepository`:
+The following sequence diagram shows the flow for using [`DefaultPluginManager`](https://flowscripter.github.io/dynamic-plugin-framework/classes/DefaultPluginManager.html) directly with a [`UrlListPluginRepository`](https://flowscripter.github.io/dynamic-plugin-framework/classes/UrlListPluginRepository.html):
 
 ```mermaid
 %%{init: { "sequence": { "mirrorActors":false }}}%%
@@ -484,7 +484,7 @@ Refresh only adds. An upgraded plugin keeps running its old module, because the 
 
 ## Marketplace Plugin Discovery, Installation and Instantiation Flow
 
-The following sequence diagram shows the flow for using `NpmPluginManager` to search, install, and instantiate plugins from the npm marketplace:
+The following sequence diagram shows the flow for using [`NpmPluginManager`](https://flowscripter.github.io/dynamic-plugin-framework/classes/NpmPluginManager.html) to search, install, and instantiate plugins from the npm marketplace:
 
 ```mermaid
 %%{init: { "sequence": { "mirrorActors":false }}}%%
