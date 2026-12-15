@@ -131,6 +131,7 @@ No repo in this plan has a prerelease channel. `release-bun-library` and `releas
    - Then `runtime` after the `plugin-api` release, and `example-cli` after the `dynamic-cli-framework` and `dynamic-cli-framework-api` releases.
 
    The change is additive, so these are plain dependency bumps (`chore(deps)`). The end products are a released `example-cli` (the org rule for `dynamic-cli-framework`), `runtime` and `flowscripter-io-cli`.
+
 3. **wp3 (example-wasm-component-plugin 1.0.0):** no dependents except wp4, which takes it in its own PR.
 4. **wp4:** the released and deployed `example-host-webapp` is the end product of this change.
 
@@ -160,15 +161,15 @@ No repo in this plan has a prerelease channel. `release-bun-library` and `releas
 
 None. Every acceptance criterion maps to a work package:
 
-| Criterion | Work package |
-| --- | --- |
-| 1 | wp2 |
-| 2 | wp1, wp2 |
-| 3 | wp1, wp2 |
-| 4 | wp2 |
-| 5 | wp1, wp3, wp4 |
-| 6 | wp2 (text), wp4 and #62 (link) |
-| 7 | wp1, wp2 |
-| 8 | wp2 |
-| 9 | wp2 |
-| 10 | wp2 (files the Bug) |
+| Criterion | Work package                   |
+| --------- | ------------------------------ |
+| 1         | wp2                            |
+| 2         | wp1, wp2                       |
+| 3         | wp1, wp2                       |
+| 4         | wp2                            |
+| 5         | wp1, wp3, wp4                  |
+| 6         | wp2 (text), wp4 and #62 (link) |
+| 7         | wp1, wp2                       |
+| 8         | wp2                            |
+| 9         | wp2                            |
+| 10        | wp2 (files the Bug)            |
