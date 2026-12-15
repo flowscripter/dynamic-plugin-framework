@@ -24,6 +24,9 @@ bunx oxlint index.ts plugin.ts src/ tests/
 # Generate HTML API docs
 bunx typedoc --readme none index.ts
 
+# Link exported symbol names in README.md and README/*.md to the API docs (after typedoc; see the API Doc Links section of the .github README)
+python3 -I ~/projects/flowscripter/.github/actions/api-doc-links/api_doc_links.py --fix
+
 # Type check
 bunx tsc --noEmit
 ```

@@ -3,18 +3,18 @@
 The framework's key concepts are borrowed from the Eclipse Project's extension
 framework. The key concepts are:
 
-- A `Plugin` provides one or more `Extension` implementations.
+- A [`Plugin`](https://flowscripter.github.io/dynamic-plugin-framework/interfaces/Plugin.html) provides one or more `Extension` implementations.
 - Each `Extension` implementation declares an `ExtensionPoint` identifier and an
-  `ExtensionFactory` via an `ExtensionDescriptor`.
-- A `HostApplication` instantiates a `PluginManager`.
+  [`ExtensionFactory`](https://flowscripter.github.io/dynamic-plugin-framework/interfaces/ExtensionFactory.html) via an [`ExtensionDescriptor`](https://flowscripter.github.io/dynamic-plugin-framework/interfaces/ExtensionDescriptor.html).
+- A `HostApplication` instantiates a [`PluginManager`](https://flowscripter.github.io/dynamic-plugin-framework/interfaces/PluginManager.html).
 - The `HostApplication` can register one or more `ExtensionPoint` identifiers
-  that the `PluginManager` should be aware of.
-- The `PluginManager` scans one or more `PluginRepository` implementations to
-  find and register `Plugin` objects for any `ExtensionPoint` identifiers it is
+  that the [`PluginManager`](https://flowscripter.github.io/dynamic-plugin-framework/interfaces/PluginManager.html) should be aware of.
+- The [`PluginManager`](https://flowscripter.github.io/dynamic-plugin-framework/interfaces/PluginManager.html) scans one or more [`PluginRepository`](https://flowscripter.github.io/dynamic-plugin-framework/interfaces/PluginRepository.html) implementations to
+  find and register [`Plugin`](https://flowscripter.github.io/dynamic-plugin-framework/interfaces/Plugin.html) objects for any `ExtensionPoint` identifiers it is
   aware of.
-- The `HostApplication` uses the `PluginManager` to query for and select an
+- The `HostApplication` uses the [`PluginManager`](https://flowscripter.github.io/dynamic-plugin-framework/interfaces/PluginManager.html) to query for and select an
   `Extension` for a desired `ExtensionPoint` identifier.
-- The `PluginManager` uses the associated `ExtensionFactory` to instantiate the
+- The [`PluginManager`](https://flowscripter.github.io/dynamic-plugin-framework/interfaces/PluginManager.html) uses the associated [`ExtensionFactory`](https://flowscripter.github.io/dynamic-plugin-framework/interfaces/ExtensionFactory.html) to instantiate the
   selected `Extension`.
 
 The following high level class diagram illustrates these relationships:
@@ -81,7 +81,7 @@ classDiagram
 ```
 
 The following sequence diagram illustrates the key steps for a `HostApplication`
-to use a `PluginManager` for discovery and registration of `Plugin` instances:
+to use a [`PluginManager`](https://flowscripter.github.io/dynamic-plugin-framework/interfaces/PluginManager.html) for discovery and registration of [`Plugin`](https://flowscripter.github.io/dynamic-plugin-framework/interfaces/Plugin.html) instances:
 
 ```mermaid
 %%{init: { "sequence": { "mirrorActors":false }}}%%
@@ -103,7 +103,7 @@ sequenceDiagram
 ```
 
 Once registration has been performed, the `HostApplication` may query the
-`PluginManager` for `Extensions` of known `ExtensionPoints` and then instantiate
+[`PluginManager`](https://flowscripter.github.io/dynamic-plugin-framework/interfaces/PluginManager.html) for `Extensions` of known `ExtensionPoints` and then instantiate
 them:
 
 ```mermaid
