@@ -35,6 +35,10 @@ bunx tsc --noEmit
 
 Line coverage is about 77.6% (`bun test --coverage --coverage-reporter=lcov`, lcov in `coverage/lcov.info`), below the org default of 80%, so `.github/workflows/validate-bun-library-pr.yml` passes `coverage-total-min: 75` to the shared workflow. The patch threshold is the org default. README badges (version, coverage, docs, license) are SVGs on the `badges` branch, written by the release workflow.
 
+## Test Gotchas
+
+- Bun 1.5.0 exits (code 13) on a top-level `await` that never settles, such as `await new Promise(() => {})`, instead of hanging. A script that must hang, like the "kills a hanging command" test in `tests/plugin_manager/NpmPluginManager_test.ts`, keeps the event loop alive with `setInterval(() => {}, 1000)`.
+
 ## Entry points
 
 The package has two subpath exports targeting different audiences:

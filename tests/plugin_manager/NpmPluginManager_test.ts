@@ -877,7 +877,7 @@ describe("NpmPluginManager", () => {
       // Deliberately hangs forever - exercises the timeout kill path. A short installTimeoutMs
       // (50ms) keeps this test fast; if the timeout mechanism were broken this test would hang
       // rather than fail cleanly.
-      await expect(manager.uninstall("await new Promise(() => {})")).rejects.toThrow(
+      await expect(manager.uninstall("setInterval(() => {}, 1000)")).rejects.toThrow(
         "timed out after 50ms",
       );
     });
