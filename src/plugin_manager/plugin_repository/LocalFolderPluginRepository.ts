@@ -1,27 +1,19 @@
-import type VersionedPluginRepository from "../../api/plugin_repository/VersionedPluginRepository.ts";
 import type ExtensionDescriptor from "../../api/plugin/ExtensionDescriptor.ts";
 import type ExtensionEntry from "../../api/plugin_repository/ExtensionEntry.ts";
 import type VersionedPluginDescriptor from "../../api/plugin_repository/VersionedPluginDescriptor.ts";
+import type FetchInterface from "../../api/fetch/FetchInterface.ts";
+import type InstallTarget from "./InstallTarget.ts";
+import type { ManifestEntry } from "./InstallTarget.ts";
 import loadPlugin from "../util/PluginLoader.ts";
 
-interface ManifestEntry {
-  pluginId: string;
-  bundlePath: string;
-  pluginData?: Record<string, string>;
-  extensionPoints: string[];
-  scope?: string;
-  name: string;
-  version: string;
-  dependencies?: Array<{ scope?: string; name: string; versionRange: string }>;
-}
-
 /**
- * {@link VersionedPluginRepository} backed by a local folder containing plugin bundle files.
+ * Versioned plugin repository backed by a local folder containing plugin bundle files.
  *
  * Tracks installed plugins via a JSON manifest file (`manifestFileName`) written to
- * `pluginFolderPath`. Used as the local installation target by {@link HttpPluginInstaller}.
+ * `pluginFolderPath`. Used as the local {@link InstallTarget} of {@link HttpPluginManager} under Bun:
+ * installed bundles are written to `pluginFolderPath`.
  */
-export default class LocalFolderPluginRepository implements VersionedPluginRepository {
+export default class LocalFolderPluginRepository implements InstallTarget {
   public constructor(
     public readonly pluginFolderPath: string,
     public readonly manifestFileName: string,
@@ -43,6 +35,37 @@ export default class LocalFolderPluginRepository implements VersionedPluginRepos
 
   public async writeManifest(entries: ManifestEntry[]): Promise<void> {
     await Bun.write(this.manifestPath, JSON.stringify(entries, null, 2));
+  }
+
+  public async storeBundle(
+    descriptor: Readonly<VersionedPluginDescriptor>,
+    fetchFn: FetchInterface["fetch"],
+  ): Promise<string> {
+    const bundleUrl = descriptor.pluginId;
+    const response = await fetchFn(bundleUrl);
+    if (!response.ok) {
+      throw new Error(`Failed to fetch bundle from ${bundleUrl}: ${response.statusText}`);
+    }
+
+    const safeName = descriptor.scope
+      ? `${descriptor.scope.replace("@", "")}__${descriptor.name}@${descriptor.version}.js`
+      : `${descriptor.name}@${descriptor.version}.js`;
+    const { mkdir } = await import("node:fs/promises");
+    const path = await import("node:path");
+    await mkdir(this.pluginFolderPath, { recursive: true });
+    const bundlePath = path.join(this.pluginFolderPath, safeName);
+    await Bun.write(bundlePath, response);
+    return bundlePath;
+  }
+
+  public async removeBundle(entry: Readonly<ManifestEntry>): Promise<void> {
+    try {
+      await Bun.file(entry.bundlePath).exists();
+      const { unlink } = await import("node:fs/promises");
+      await unlink(entry.bundlePath);
+    } catch {
+      // ignore file removal errors
+    }
   }
 
   private entryToDescriptor(entry: ManifestEntry): VersionedPluginDescriptor {

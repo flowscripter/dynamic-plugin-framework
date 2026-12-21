@@ -1,5 +1,4 @@
 import path from "node:path";
-import process from "node:process";
 import { mkdir, rm } from "node:fs/promises";
 import semver from "semver";
 import BaseMarketplacePluginManager from "./BaseMarketplacePluginManager.ts";

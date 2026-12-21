@@ -3,7 +3,7 @@ import type ExtensionDescriptor from "../../api/plugin/ExtensionDescriptor.ts";
 import type ExtensionEntry from "../../api/plugin_repository/ExtensionEntry.ts";
 import type PluginDescriptor from "../../api/plugin_repository/PluginDescriptor.ts";
 import UrlPluginSource from "./UrlPluginSource.ts";
-import os from "node:os";
+import * as os from "node:os";
 import path from "node:path";
 
 /**

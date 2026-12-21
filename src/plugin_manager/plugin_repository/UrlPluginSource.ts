@@ -1,6 +1,6 @@
 import type Plugin from "../../api/plugin/Plugin.ts";
 import loadPlugin from "../util/PluginLoader.ts";
-import os from "node:os";
+import * as os from "node:os";
 import path from "node:path";
 
 /**
