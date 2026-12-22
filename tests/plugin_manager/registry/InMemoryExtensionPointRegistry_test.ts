@@ -18,7 +18,7 @@ describe("InMemoryExtensionPointRegistry Tests", () => {
 
     await extensionPointRegistry.register(EXTENSION_POINT_1);
 
-    expect(extensionPointRegistry.register(EXTENSION_POINT_1)).rejects.toThrow();
+    await expect(extensionPointRegistry.register(EXTENSION_POINT_1)).rejects.toThrow();
   });
 
   test("Get registered extension points", async () => {

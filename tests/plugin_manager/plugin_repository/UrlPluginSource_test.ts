@@ -11,10 +11,10 @@ const INVALID_PLUGIN_URL =
   path.join(path.dirname(Bun.fileURLToPath(import.meta.url)), "../../fixtures/InvalidPlugin1.ts");
 
 describe("UrlPluginSource Tests", () => {
-  test("Throws on invalid plugin", () => {
+  test("Throws on invalid plugin", async () => {
     const urlPluginSource = new UrlPluginSource();
 
-    expect(urlPluginSource.loadPlugin(new URL(INVALID_PLUGIN_URL))).rejects.toThrow();
+    await expect(urlPluginSource.loadPlugin(new URL(INVALID_PLUGIN_URL))).rejects.toThrow();
   });
 
   test("Loads a plugin", async () => {
