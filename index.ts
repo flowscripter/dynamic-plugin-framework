@@ -36,3 +36,8 @@ export { default as NpmPluginManager } from "./src/plugin_manager/NpmPluginManag
 export { default as HttpPluginManager } from "./src/plugin_manager/HttpPluginManager.ts";
 export { registerSharedModules, describeSharedModules } from "./src/shared/SharedModules.ts";
 export type { SharedModule } from "./src/shared/SharedModules.ts";
+export { default as IndexedDbPluginRepository } from "./src/plugin_manager/plugin_repository/IndexedDbPluginRepository.ts";
+export type {
+  default as InstallTarget,
+  ManifestEntry,
+} from "./src/plugin_manager/plugin_repository/InstallTarget.ts";

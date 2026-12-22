@@ -1,6 +1,6 @@
 import { builtinModules } from "node:module";
 import { mkdir } from "node:fs/promises";
-import os from "node:os";
+import * as os from "node:os";
 import path from "node:path";
 import type Plugin from "../../api/plugin/Plugin.ts";
 import type FetchInterface from "../../api/fetch/FetchInterface.ts";
@@ -165,10 +165,12 @@ export default async function loadPlugin(
     }
   } catch (err) {
     result.error = err as Error;
-    if (!isBunRuntime() && err instanceof TypeError) {
-      result.error = new Error(`${err.message} (add the module to the import map of the host)`, {
-        cause: err,
-      });
+    if (!isBunRuntime()) {
+      const message = err instanceof Error ? err.message : String(err);
+      result.error = new Error(
+        `Failed to import plugin from ${url}: ${message} (check that the URL serves the bundle and that each bare import of the plugin is in the import map of the host)`,
+        { cause: err },
+      );
     }
     return result;
   }

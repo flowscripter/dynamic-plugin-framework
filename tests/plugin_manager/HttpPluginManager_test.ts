@@ -1,9 +1,12 @@
-import { afterEach, beforeEach, describe, expect, it } from "bun:test";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "bun:test";
+import { IDBFactory } from "fake-indexeddb";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import HttpPluginManager from "../../src/plugin_manager/HttpPluginManager.ts";
 import LocalFolderPluginRepository from "../../src/plugin_manager/plugin_repository/LocalFolderPluginRepository.ts";
+import IndexedDbPluginRepository from "../../src/plugin_manager/plugin_repository/IndexedDbPluginRepository.ts";
+import type InstallTarget from "../../src/plugin_manager/plugin_repository/InstallTarget.ts";
 import type SearchQuery from "../../src/api/plugin_repository/SearchQuery.ts";
 import type VersionedPluginDescriptor from "../../src/api/plugin_repository/VersionedPluginDescriptor.ts";
 import type HttpManifestPluginRepository from "../../src/plugin_manager/plugin_repository/HttpManifestPluginRepository.ts";
@@ -347,6 +350,153 @@ describe("HttpPluginManager", () => {
 
       const results = await manager.getRegisteredExtensions("ep-unknown");
       expect(results.length).toEqual(0);
+    });
+  });
+});
+
+describe("HttpPluginManager install and uninstall", () => {
+  const BUNDLE_SOURCE = "export default { extensionDescriptors: [] };";
+  let server: ReturnType<typeof Bun.serve>;
+  let baseUrl: string;
+
+  beforeAll(() => {
+    server = Bun.serve({
+      port: 0,
+      fetch(request) {
+        if (new URL(request.url).pathname.endsWith(".js")) {
+          return new Response(BUNDLE_SOURCE);
+        }
+        return new Response("Not Found", { status: 404, statusText: "Not Found" });
+      },
+    });
+    baseUrl = `http://localhost:${server.port}`;
+  });
+
+  afterAll(() => {
+    server.stop(true);
+  });
+
+  function remotePlugins(): VersionedPluginDescriptor[] {
+    return [
+      {
+        pluginId: `${baseUrl}/dependent.js`,
+        extensionPoints: ["ep1"],
+        pluginData: new Map([["foo", "bar"]]),
+        scope: "@scope",
+        name: "dependent",
+        version: "1.2.3",
+        dependencies: [{ scope: "@scope", name: "base", versionRange: "^1.0.0" }],
+      },
+      {
+        pluginId: `${baseUrl}/base.js`,
+        extensionPoints: ["ep1"],
+        scope: "@scope",
+        name: "base",
+        version: "1.0.0",
+      },
+    ];
+  }
+
+  it("writes the same bundle file name and manifest to a LocalFolderPluginRepository", async () => {
+    const [dependent, base] = remotePlugins();
+    const repo = new LocalFolderPluginRepository(tmpDir, MANIFEST_FILE);
+    const manager = new HttpPluginManager(
+      [new MockRemote([dependent!, base!]) as unknown as HttpManifestPluginRepository],
+      repo,
+    );
+
+    await manager.install(dependent!, { includeDependencies: true });
+
+    const basePath = path.join(tmpDir, "scope__base@1.0.0.js");
+    const dependentPath = path.join(tmpDir, "scope__dependent@1.2.3.js");
+    expect(await Bun.file(basePath).text()).toBe(BUNDLE_SOURCE);
+    expect(await Bun.file(dependentPath).text()).toBe(BUNDLE_SOURCE);
+    expect(JSON.parse(await Bun.file(path.join(tmpDir, MANIFEST_FILE)).text())).toEqual([
+      {
+        pluginId: base!.pluginId,
+        bundlePath: basePath,
+        extensionPoints: ["ep1"],
+        scope: "@scope",
+        name: "base",
+        version: "1.0.0",
+      },
+      {
+        pluginId: dependent!.pluginId,
+        bundlePath: dependentPath,
+        pluginData: { foo: "bar" },
+        extensionPoints: ["ep1"],
+        scope: "@scope",
+        name: "dependent",
+        version: "1.2.3",
+        dependencies: [{ scope: "@scope", name: "base", versionRange: "^1.0.0" }],
+      },
+    ]);
+
+    await expect(manager.uninstall(base!.pluginId)).rejects.toThrow("depends on it");
+    await manager.uninstall(dependent!.pluginId);
+    expect(await Bun.file(dependentPath).exists()).toBeFalse();
+    await manager.uninstall(base!.pluginId);
+    expect(await Bun.file(basePath).exists()).toBeFalse();
+    expect(await repo.readManifest()).toEqual([]);
+  });
+
+  it("uses the fetch supplied with setFetch and fails on a bundle which is not served", async () => {
+    const repo = new LocalFolderPluginRepository(tmpDir, MANIFEST_FILE);
+    const missing: VersionedPluginDescriptor = {
+      pluginId: `${baseUrl}/missing`,
+      extensionPoints: ["ep1"],
+      name: "missing",
+      version: "1.0.0",
+    };
+    const manager = new HttpPluginManager(
+      [new MockRemote([missing]) as unknown as HttpManifestPluginRepository],
+      repo,
+    );
+    const fetched: string[] = [];
+    manager.setFetch({
+      fetch: (input, init) => {
+        fetched.push(input);
+        return fetch(input, init);
+      },
+    });
+
+    await expect(manager.install(missing)).rejects.toThrow(
+      `Failed to fetch bundle from ${baseUrl}/missing: Not Found`,
+    );
+    expect(fetched).toEqual([`${baseUrl}/missing`]);
+    expect(await repo.readManifest()).toEqual([]);
+  });
+
+  describe("with an IndexedDbPluginRepository", () => {
+    beforeEach(() => {
+      globalThis.indexedDB = new IDBFactory();
+    });
+
+    afterEach(() => {
+      delete (globalThis as { indexedDB?: IDBFactory }).indexedDB;
+    });
+
+    it("records the original URLs and refuses to uninstall a dependency", async () => {
+      const [dependent, base] = remotePlugins();
+      const target: InstallTarget = new IndexedDbPluginRepository({ databaseName: "manager-test" });
+      const manager = new HttpPluginManager(
+        [new MockRemote([dependent!, base!]) as unknown as HttpManifestPluginRepository],
+        target,
+      );
+
+      await manager.install(dependent!, { includeDependencies: true });
+      await manager.install(dependent!, { includeDependencies: true });
+
+      const installed = await target.readManifest();
+      expect(installed.map((e) => [e.pluginId, e.bundlePath])).toEqual([
+        [base!.pluginId, base!.pluginId],
+        [dependent!.pluginId, dependent!.pluginId],
+      ]);
+
+      await expect(manager.uninstall(base!.pluginId)).rejects.toThrow("depends on it");
+      await manager.uninstall(dependent!.pluginId);
+      await manager.uninstall(base!.pluginId);
+      expect(await target.readManifest()).toEqual([]);
     });
   });
 });

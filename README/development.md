@@ -12,6 +12,14 @@ Test:
 
 `bun test`
 
+Browser tests (Playwright, headless Chromium and Firefox; run `bunx playwright install chromium firefox` once):
+
+`bun run test:browser`
+
+The browser specs are `tests/browser/*.pw.ts`, a name `bun test` does not collect.
+`tests/browser/server.ts` builds `tests/browser/harness.ts` and the plugin fixtures
+for the browser and serves them with a plugin manifest.
+
 Format:
 
 `bunx oxfmt`

@@ -1,6 +1,6 @@
 {
   "name": "@flowscripter/dynamic-plugin-framework",
-  "version": "2.4.2",
+  "version": "2.5.0",
   "description": "Dynamic plugin framework for Bun based on Javascript Modules and import() function",
   "keywords": [
     "bun",
@@ -44,15 +44,18 @@
     "access": "public"
   },
   "scripts": {
-    "build": "tsc -p tsconfig.build.json"
+    "build": "tsc -p tsconfig.build.json",
+    "test:browser": "playwright test"
   },
   "dependencies": {
     "semver": "^7.8.6"
   },
   "devDependencies": {
+    "@playwright/test": "^1.66.1",
     "@types/bun": "^1.5.0",
     "@types/node": "^26.6.12",
     "@types/semver": "^7.8.0",
+    "fake-indexeddb": "^6.2.9",
     "oxfmt": "0.83.0",
     "oxlint": "1.98.0"
   },

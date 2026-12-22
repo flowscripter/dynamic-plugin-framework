@@ -178,3 +178,8 @@ docs/
 .claude/*
 !.claude/CLAUDE.md
 !.claude/skills/
+
+# Playwright
+
+test-results
+playwright-report

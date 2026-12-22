@@ -1,21 +1,20 @@
-import { mkdir } from "node:fs/promises";
-import path from "node:path";
 import semver from "semver";
 import BaseMarketplacePluginManager from "./BaseMarketplacePluginManager.ts";
 import type HttpManifestPluginRepository from "./plugin_repository/HttpManifestPluginRepository.ts";
-import type LocalFolderPluginRepository from "./plugin_repository/LocalFolderPluginRepository.ts";
+import type InstallTarget from "./plugin_repository/InstallTarget.ts";
 import type VersionedPluginDescriptor from "../api/plugin_repository/VersionedPluginDescriptor.ts";
 
 /**
  * {@link BaseMarketplacePluginManager} for HTTP manifest-backed marketplaces.
  *
  * Combines one or more {@link HttpManifestPluginRepository} remotes with a local
- * {@link LocalFolderPluginRepository}. Plugins are installed by fetching their bundle
- * via HTTP and persisting a manifest entry.
+ * {@link InstallTarget}: a {@link LocalFolderPluginRepository} under Bun, or an
+ * {@link IndexedDbPluginRepository} in a browser. Plugins are installed by handing their bundle
+ * URL to {@link InstallTarget.storeBundle} and persisting a manifest entry.
  */
 export default class HttpPluginManager extends BaseMarketplacePluginManager<
   HttpManifestPluginRepository,
-  LocalFolderPluginRepository
+  InstallTarget
 > {
   public async install(
     descriptor: Readonly<VersionedPluginDescriptor>,
@@ -45,7 +44,7 @@ export default class HttpPluginManager extends BaseMarketplacePluginManager<
   private async installOne(
     descriptor: Readonly<VersionedPluginDescriptor>,
     source: HttpManifestPluginRepository,
-    target: LocalFolderPluginRepository,
+    target: InstallTarget,
     includeDependencies: boolean,
   ): Promise<void> {
     if (includeDependencies && descriptor.dependencies) {
@@ -83,18 +82,11 @@ export default class HttpPluginManager extends BaseMarketplacePluginManager<
     const existing = manifest.find((e) => e.pluginId === descriptor.pluginId);
     if (existing) return;
 
-    const bundleUrl = descriptor.pluginId;
-    const response = await (this.fetchInterface?.fetch ?? fetch)(bundleUrl);
-    if (!response.ok) {
-      throw new Error(`Failed to fetch bundle from ${bundleUrl}: ${response.statusText}`);
-    }
-
-    const safeName = descriptor.scope
-      ? `${descriptor.scope.replace("@", "")}__${descriptor.name}@${descriptor.version}.js`
-      : `${descriptor.name}@${descriptor.version}.js`;
-    await mkdir(target.pluginFolderPath, { recursive: true });
-    const bundlePath = path.join(target.pluginFolderPath, safeName);
-    await Bun.write(bundlePath, response);
+    const fetchInterface = this.fetchInterface;
+    const bundlePath = await target.storeBundle(
+      descriptor,
+      fetchInterface ? (input, init) => fetchInterface.fetch(input, init) : (input) => fetch(input),
+    );
 
     const pluginDataObj: Record<string, string> | undefined = descriptor.pluginData
       ? Object.fromEntries(descriptor.pluginData)
@@ -139,13 +131,7 @@ export default class HttpPluginManager extends BaseMarketplacePluginManager<
       }
     }
 
-    try {
-      await Bun.file(entry.bundlePath).exists();
-      const { unlink } = await import("node:fs/promises");
-      await unlink(entry.bundlePath);
-    } catch {
-      // ignore file removal errors
-    }
+    await this.local.removeBundle(entry);
 
     const updated = manifest.filter((e) => e.pluginId !== pluginId);
     await this.local.writeManifest(updated);
