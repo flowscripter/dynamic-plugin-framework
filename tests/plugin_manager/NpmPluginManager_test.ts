@@ -138,7 +138,7 @@ describe("NpmPluginManager", () => {
         new MockLocal() as unknown as NpmPluginRepository,
       );
 
-      expect(manager.install(makeDescriptor("plugin-a"))).rejects.toThrow(
+      await expect(manager.install(makeDescriptor("plugin-a"))).rejects.toThrow(
         "not found in any configured remote repository",
       );
     });

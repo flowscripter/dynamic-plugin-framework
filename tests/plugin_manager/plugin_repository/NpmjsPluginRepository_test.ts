@@ -289,7 +289,7 @@ describe("NpmjsPluginRepository Tests", () => {
 
   describe("getExtensionDescriptorFromExtensionEntry()", () => {
     it("rejects with appropriate message", async () => {
-      expect(
+      await expect(
         repo.getExtensionDescriptorFromExtensionEntry({
           pluginId: "my-plugin",
           extensionId: "0",

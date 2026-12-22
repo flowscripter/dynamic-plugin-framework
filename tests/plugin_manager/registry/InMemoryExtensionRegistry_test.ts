@@ -28,7 +28,7 @@ describe("InMemoryExtensionRegistry Tests", () => {
   test("Register extension", async () => {
     const extensionRegistry = new InMemoryExtensionRegistry();
 
-    expect(extensionRegistry.get(EXTENSION_1_HANDLE)).rejects.toThrow();
+    await expect(extensionRegistry.get(EXTENSION_1_HANDLE)).rejects.toThrow();
 
     await extensionRegistry.register(EXTENSION_1_HANDLE, extensionEntry1);
 
@@ -40,7 +40,7 @@ describe("InMemoryExtensionRegistry Tests", () => {
 
     await extensionRegistry.register(EXTENSION_1_HANDLE, extensionEntry1);
 
-    expect(extensionRegistry.register(EXTENSION_1_HANDLE, extensionEntry1)).rejects.toThrow();
+    await expect(extensionRegistry.register(EXTENSION_1_HANDLE, extensionEntry1)).rejects.toThrow();
   });
 
   test("Get registered extensions", async () => {

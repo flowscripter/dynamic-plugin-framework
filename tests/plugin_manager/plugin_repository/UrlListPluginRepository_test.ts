@@ -39,12 +39,10 @@ describe("UrlPluginSource Tests", () => {
 
     const pluginRepository = new UrlListPluginRepository(urlSet);
 
-    let count = 0;
+    const pluginIds: string[] = [];
     for await (const extensionEntry of pluginRepository.scanForExtensions(EXTENSION_POINT_2)) {
-      // this should not be called
-      expect(extensionEntry.pluginId, "not good");
-      count += 1;
+      pluginIds.push(extensionEntry.pluginId);
     }
-    expect(count).toEqual(0);
+    expect(pluginIds).toEqual([]);
   });
 });
