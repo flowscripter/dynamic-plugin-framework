@@ -15,6 +15,9 @@ bun install
 # Test
 bun test
 
+# Browser tests (Playwright, headless Chromium and Firefox; `bunx playwright install chromium firefox` once)
+bun run test:browser
+
 # Format (auto-fixes in place)
 bunx oxfmt
 
@@ -54,11 +57,15 @@ The package has two subpath exports targeting different audiences:
 - `src/api/plugin_manager/` -- `PluginManager`, `ExtensionInfo` interfaces (consumed by host applications)
 - `src/plugin_manager/DefaultPluginManager.ts` -- concrete `PluginManager` implementation; owns registries and repositories
 - `src/plugin_manager/plugin_repository/` -- `PluginRepository` interface, `UrlListPluginRepository` (scans URL lists for plugins), `UrlPluginSource`, `ExtensionEntry`
+- `src/plugin_manager/plugin_repository/InstallTarget.ts` -- `InstallTarget` (what `HttpPluginManager` installs into: `readManifest`, `writeManifest`, `storeBundle`, `removeBundle`) and `ManifestEntry`. Implemented by `LocalFolderPluginRepository` (Bun: writes the bundle file) and `IndexedDbPluginRepository` (browser: records in IndexedDB, imports from the original URL, never a `blob:` URL; ADR 0001)
 - `src/plugin_manager/registry/` -- `ExtensionPointRegistry` / `ExtensionRegistry` interfaces and `InMemory*` implementations
 - `src/plugin_manager/util/PluginLoader.ts` -- dynamic `import()` helper used by repositories; preflights fetched bundles and checks `Plugin.sharedModules` ranges
 - `src/shared/SharedModules.ts` -- process-global registry (`registerSharedModules` via Bun virtual modules, `describeSharedModules` for browsers); `src/shared/Runtime.ts` -- `isBunRuntime()` (spied in tests; the `Bun` global cannot be stubbed)
 - `tests/fixtures/` -- valid and invalid plugin fixtures used by unit tests
 - `tests/plugin_manager/` -- unit tests mirroring the `src/plugin_manager/` structure
+- `tests/shared/BrowserBundle_test.ts` -- `Bun.build({ target: "browser" })` of a module importing `index.ts` must succeed with no logs. Under the browser target a default import of `node:os` or `node:process` fails (the polyfills have no default export): use `import * as os from "node:os"`, the global `process`, or a lazy `await import()` in a Bun-only path
+- `tests/browser/` -- Playwright specs named `*.pw.ts` (so `bun test` never collects them); `server.ts` builds `harness.ts` (exposes the framework on `window.harness`) and the fixtures for the browser and serves them with a manifest; each `HttpPluginManager` spec uses its own token so parallel runs don't share a vanishing-plugin URL. CI runs `test:browser` on Linux x64 only (the shared `run-bun-tests` action detects the script)
+- `tests/plugin_manager/plugin_repository/IndexedDbPluginRepository_test.ts` -- uses `fake-indexeddb` (`globalThis.indexedDB = new IDBFactory()` per test, deleted afterwards; don't import `fake-indexeddb/auto`, which would leave IndexedDB defined for the other test files)
 - `tests/shared/CompiledHost_test.ts` -- functional test: compiles a host with `bun build --compile` (generated sources and a fake shared package in a temp dir) and loads an `--external` bundle served over HTTP into a cache folder with no `node_modules`
 
 ### Key flow

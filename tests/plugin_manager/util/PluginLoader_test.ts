@@ -313,5 +313,13 @@ ${pluginSource(undefined)}`;
       );
       expect(bad.isValidPlugin).toBeFalse();
     });
+
+    test("returns an import failure as an error naming the URL, with the cause", async () => {
+      const url = "file:///does/not/exist/plugin.js";
+      const result = await loadPlugin(url);
+      expect(result.isValidPlugin).toBeFalse();
+      expect(result.error?.message).toStartWith(`Failed to import plugin from ${url}: `);
+      expect(result.error?.cause).toBeDefined();
+    });
   });
 });

@@ -186,9 +186,11 @@ declared before any module script which depends on it:
 A plugin built with `--external @flowscripter/pluggable-io-framework-api` then
 resolves the bare specifier through the map in a plain `import(url)`. In a
 runtime without `Bun`, `loadPlugin` imports the URL directly (the browser
-caches over HTTP) and does not scan the source. An unresolved specifier fails
-with the browser's `TypeError`, which `loadPlugin` returns as the error with a
-hint to add the module to the import map.
+caches over HTTP) and does not scan the source. Any import failure, such as an
+unresolved specifier or a bundle URL which no longer serves (both are a
+`TypeError` in browsers), is returned as `isValidPlugin: false` with the error
+`Failed to import plugin from <url>: <message>`, the browser's error as its
+`cause`.
 
 The host declares the versions of the modules supplied by the import map so
 that `sharedModules` ranges can be checked:
@@ -212,7 +214,65 @@ Rules and limits:
   import map support is the responsibility of the host.
 - Blob and data URL modules also resolve through the document's import map.
 - The unit tests cover the Bun-less loader branch and the range check. The
-  import map behaviour itself is not exercised in real browsers by the test suite.
+  Playwright tests (`bun run test:browser`) load, install and instantiate plugins
+  in headless Chromium and Firefox, but their fixtures have no bare imports, so
+  import map resolution itself is not exercised.
+
+A plugin which imports values (not only types) from `@flowscripter/plugin-api`,
+such as its helper for building a [`Plugin`](https://flowscripter.github.io/dynamic-plugin-framework/interfaces/Plugin.html), needs `@flowscripter/plugin-api` in
+the import map too, mapped to the same module the host uses.
+
+A plugin backed by WASM loads its `.wasm` relative to its own bundle, with
+`fetch(new URL(wasmPath, import.meta.url))`. The host therefore:
+
+- serves the `.wasm` beside the bundle, at the path the bundle expects. When the
+  plugin is served from another origin, both the bundle and the `.wasm` need CORS
+  headers (`Access-Control-Allow-Origin`).
+- allows WASM compilation in its Content Security Policy with
+  `'wasm-unsafe-eval'` in `script-src`, for example
+  `<meta http-equiv="Content-Security-Policy" content="script-src 'self' 'wasm-unsafe-eval'">`
+  where the host can't set headers.
+
+#### Installing Plugins in a Browser
+
+[`HttpPluginManager`](https://flowscripter.github.io/dynamic-plugin-framework/classes/HttpPluginManager.html) installs into any [`InstallTarget`](https://flowscripter.github.io/dynamic-plugin-framework/interfaces/InstallTarget.html). Under Bun that is a
+[`LocalFolderPluginRepository`](https://flowscripter.github.io/dynamic-plugin-framework/classes/LocalFolderPluginRepository.html); in a browser it is an [`IndexedDbPluginRepository`](https://flowscripter.github.io/dynamic-plugin-framework/classes/IndexedDbPluginRepository.html):
+
+```typescript
+import {
+  HttpManifestPluginRepository,
+  HttpPluginManager,
+  IndexedDbPluginRepository,
+} from "@flowscripter/dynamic-plugin-framework";
+
+const remote = new HttpManifestPluginRepository({
+  manifestUrl: "/plugins/manifest.json",
+  name: "plugins",
+  cacheFolder: "unused-in-a-browser",
+});
+const manager = new HttpPluginManager([remote], new IndexedDbPluginRepository());
+
+for await (const descriptor of manager.search({ text: "my-plugin" })) {
+  await manager.install(descriptor, { includeDependencies: true });
+}
+await manager.registerExtensions(EXTENSION_POINT);
+```
+
+- [`IndexedDbPluginRepository`](https://flowscripter.github.io/dynamic-plugin-framework/classes/IndexedDbPluginRepository.html) records each installed plugin in the IndexedDB
+  database `flowscripter-plugins` (set `databaseName` to use another), opened on
+  first use. Its constructor throws `IndexedDB is not available in this runtime`
+  where there is no IndexedDB, and importing the package never touches it.
+- Install fetches the bundle once to check that it serves, then records its
+  original URL. Installed plugins are imported from that URL, never from a copy in
+  a `blob:` or `data:` URL, so a plugin's relative asset URLs (such as its `.wasm`)
+  keep working. The browser's HTTP cache does the caching
+  ([ADR 0001](../design/adr/0001-browser-local-repository.md)).
+- An installed plugin whose URL no longer serves stays listed. Scanning skips it
+  with a `console.warn` naming the URL, and instantiating it rejects with the
+  loader's error.
+- Dependencies and the uninstall guard work as under Bun. After an uninstall the
+  page needs a reload before the plugin is gone from memory, because `import()`
+  is cached.
 
 ## Plugin API
 
@@ -306,8 +366,20 @@ classDiagram
         constructor(nodeModulesPath, packageJsonNamespace)
     }
 
+    class InstallTarget {
+        <<interface>>
+        readManifest() ManifestEntry[]
+        writeManifest(entries) void
+        storeBundle(descriptor, fetch) string
+        removeBundle(entry) void
+    }
+
     class LocalFolderPluginRepository {
         constructor(pluginFolderPath, manifestFileName)
+    }
+
+    class IndexedDbPluginRepository {
+        constructor(databaseName?)
     }
 
     class NpmjsPluginRepository {
@@ -323,7 +395,9 @@ classDiagram
     VersionedPluginRepository <|-- MarketplacePluginRepository
 
     VersionedPluginRepository <|.. NpmPluginRepository
-    VersionedPluginRepository <|.. LocalFolderPluginRepository
+    VersionedPluginRepository <|-- InstallTarget
+    InstallTarget <|.. LocalFolderPluginRepository
+    InstallTarget <|.. IndexedDbPluginRepository
     MarketplacePluginRepository <|.. NpmjsPluginRepository
     MarketplacePluginRepository <|.. HttpManifestPluginRepository
 
@@ -400,7 +474,7 @@ classDiagram
 
     class HttpPluginManager {
         constructor(remotes[], local)
-        install: fetches bundle, writes to LocalFolderPluginRepository
+        install: stores the bundle in an InstallTarget (LocalFolderPluginRepository or IndexedDbPluginRepository)
         uninstall: removes bundle and manifest entry
     }
 
