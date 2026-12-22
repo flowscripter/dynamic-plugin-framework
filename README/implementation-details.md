@@ -91,6 +91,12 @@ installed under a separate prefix has the same problem in a different form: it
 resolves its own second copy of the package, so `instanceof` fails across the
 plugin boundary. The host solves both by supplying the module itself.
 
+Shared modules are an in-process feature: they work only when the plugin runs
+in the same process (and the same JavaScript realm) as the host. A plugin which
+runs behind a Worker or process boundary cannot share module instances with the
+host, so it must bundle its own dependencies and exchange plain data with the
+host instead.
+
 ### Bun Hosts
 
 The host registers the module namespaces once at startup, before any plugin
