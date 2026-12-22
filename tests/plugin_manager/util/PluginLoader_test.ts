@@ -323,3 +323,95 @@ ${pluginSource(undefined)}`;
     });
   });
 });
+
+describe("PluginLoader bundle check Tests", () => {
+  let tempDir: string;
+
+  beforeAll(async () => {
+    tempDir = await mkdtemp(path.join(os.tmpdir(), "plugin-loader-check-"));
+  });
+
+  afterAll(async () => {
+    await rm(tempDir, { recursive: true, force: true });
+  });
+
+  function source(marker: string) {
+    return `globalThis[${JSON.stringify(marker)}] = true;
+export default { extensionDescriptors: [{ extensionPoint: "foo", factory: { create: () => Promise.resolve({}) } }] };
+`;
+  }
+
+  async function withServer<T>(body: string, fn: (url: string) => Promise<T>): Promise<T> {
+    const server = Bun.serve({
+      port: 0,
+      fetch: () => new Response(body, { headers: { "content-type": "text/javascript" } }),
+    });
+    try {
+      return await fn(`http://localhost:${server.port}/p.js`);
+    } finally {
+      await server.stop(true);
+    }
+  }
+
+  test("check sees the downloaded bundle before it is written, then the cached bundle", async () => {
+    const body = source("plCheckPasses");
+    const calls: Array<{ text: string; cached: boolean; existed: boolean }> = [];
+    const check = async (data: Uint8Array, localPath: string, cached: boolean) => {
+      calls.push({
+        text: new TextDecoder().decode(data),
+        cached,
+        existed: await Bun.file(localPath).exists(),
+      });
+    };
+    const cache = path.join(tempDir, "pass");
+    await withServer(body, async (url) => {
+      const first = await loadPlugin(url, cache, "repo", fetch, check);
+      expect(first.error).toBeUndefined();
+      expect(first.isValidPlugin).toBeTrue();
+      const second = await loadPlugin(url, cache, "repo", fetch, check);
+      expect(second.isValidPlugin).toBeTrue();
+    });
+    expect(calls).toEqual([
+      { text: body, cached: false, existed: false },
+      { text: body, cached: true, existed: true },
+    ]);
+  });
+
+  test("a throwing check refuses the plugin before it is written or imported", async () => {
+    const marker = "plCheckRefused";
+    const cache = path.join(tempDir, "refuse");
+    await withServer(source(marker), async (url) => {
+      const result = await loadPlugin(url, cache, "repo", fetch, () =>
+        Promise.reject(new Error("refused by check")),
+      );
+      expect(result.isValidPlugin).toBeFalse();
+      expect(result.error?.message).toEqual("refused by check");
+      expect(await Bun.file(path.join(cache, "repo", "p.js")).exists()).toBeFalse();
+    });
+    expect((globalThis as Record<string, unknown>)[marker]).toBeUndefined();
+  });
+
+  test("a check refuses a local plugin path", async () => {
+    const file = path.join(tempDir, "local.js");
+    await Bun.write(file, source("plCheckLocal"));
+    const result = await loadPlugin(file, tempDir, "repo", fetch, () => Promise.resolve());
+    expect(result.isValidPlugin).toBeFalse();
+    expect(result.error?.name).toEqual("ProvenanceError");
+    expect((globalThis as Record<string, unknown>)["plCheckLocal"]).toBeUndefined();
+  });
+
+  test("without Bun a plugin with a check is refused before import", async () => {
+    const spy = spyOn(Runtime, "isBunRuntime").mockReturnValue(false);
+    try {
+      const file = path.join(tempDir, "browser.js");
+      await Bun.write(file, source("plCheckBrowser"));
+      const result = await loadPlugin(file, tempDir, "repo", fetch, () => Promise.resolve());
+      expect(result.isValidPlugin).toBeFalse();
+      expect(result.error?.name).toEqual("ProvenanceError");
+      expect(result.error?.message).toContain("isn't supported in the browser");
+      expect((globalThis as Record<string, unknown>)["plCheckBrowser"]).toBeUndefined();
+    } finally {
+      spy.mockRestore();
+    }
+  });
+});

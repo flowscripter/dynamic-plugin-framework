@@ -42,6 +42,14 @@ Line coverage is about 77.6% (`bun test --coverage --coverage-reporter=lcov`, lc
 
 - Bun 1.5.0 exits (code 13) on a top-level `await` that never settles, such as `await new Promise(() => {})`, instead of hanging. A script that must hang, like the "kills a hanging command" test in `tests/plugin_manager/NpmPluginManager_test.ts`, keeps the event loop alive with `setInterval(() => {}, 1000)`.
 
+- Provenance tests use real Sigstore material in `tests/fixtures/provenance/`: `sigstore@5.0.3` from npm and its SLSA attestation. The tarball stands in for an attested plugin bundle in `HttpManifestPluginRepository_test.ts`, so verification passes and the following `import()` fails; refusal tests serve a JS plugin with a `globalThis` marker and assert the marker stays unset. Making a passing attestation for a JS module would need a test Sigstore PKI (Fulcio, Rekor, CT log), which isn't worth it.
+
+## Provenance
+
+- `src/plugin_manager/provenance/verifyProvenance.ts` uses `@sigstore/verify` (with `@sigstore/bundle`, `@sigstore/core`, `@sigstore/protobuf-specs`) rather than the `sigstore` package, because `sigstore.verify()` always gets its trusted root through TUF; the `Verifier` takes the bundled `trusted_root.json` directly, so no network is used.
+- Fulcio certificate extensions (`1.3.6.1.4.1.57264.1.8` issuer, `.12` source repository URI, `.18` build config URI) hold a DER `UTF8String` inside the extension's octet string: parse `ext.valueObj.value` again with `ASN1Obj.parseBuffer`.
+- `HttpManifestPluginRepository` imports `verifyProvenance.ts` lazily (`await import(...)`) only when a policy is set, so a host without a policy never evaluates `@sigstore/*`. The `--target browser` build of `index.ts` still succeeds with it (see `tests/shared/BrowserBundle_test.ts`).
+
 ## Entry points
 
 The package has two subpath exports targeting different audiences:

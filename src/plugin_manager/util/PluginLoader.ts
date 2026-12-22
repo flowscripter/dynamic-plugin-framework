@@ -7,6 +7,7 @@ import type FetchInterface from "../../api/fetch/FetchInterface.ts";
 import { isBunRuntime } from "../../shared/Runtime.ts";
 import semver from "semver";
 import { getSharedModule, isSharedModuleRegistered } from "../../shared/SharedModules.ts";
+import ProvenanceError from "../provenance/ProvenanceError.ts";
 
 /**
  * Result of a {@link loadPlugin} invocation.
@@ -28,11 +29,21 @@ export interface PluginLoadResult {
   error?: Error;
 }
 
+/**
+ * Checks a remote plugin bundle before it is imported.
+ *
+ * Called with the bytes of a freshly downloaded bundle before it is written to the cache folder
+ * (`cached` is `false`), and with the bytes of an already cached bundle before each import
+ * (`cached` is `true`). Throwing refuses the plugin.
+ */
+export type BundleCheck = (data: Uint8Array, localPath: string, cached: boolean) => Promise<void>;
+
 async function getLocalUrl(
   remoteUrl: string,
   cacheFolder: string,
   repoName: string,
   fetchFn: FetchInterface["fetch"],
+  check?: BundleCheck,
 ) {
   const url = new URL(remoteUrl);
   const urlPath = url.pathname;
@@ -42,12 +53,28 @@ async function getLocalUrl(
   const exists = await installePluginFile.exists();
 
   if (exists) {
+    if (check !== undefined) {
+      await check(await installePluginFile.bytes(), localPluginPath, true);
+    }
     return localPluginPath;
   }
 
   await mkdir(path.dirname(localPluginPath), { recursive: true });
 
   const result = await fetchFn(remoteUrl);
+
+  if (check !== undefined) {
+    if (!result.ok) {
+      throw new ProvenanceError(
+        "fetch-failure",
+        `Failed to fetch plugin bundle from ${remoteUrl}: ${result.status} ${result.statusText}`,
+      );
+    }
+    const data = new Uint8Array(await result.arrayBuffer());
+    await check(data, localPluginPath, false);
+    await Bun.write(installePluginFile, data);
+    return localPluginPath;
+  }
 
   await Bun.write(installePluginFile, result);
 
@@ -131,6 +158,10 @@ function checkSharedModules(url: string, plugin: Plugin): Error | undefined {
  * Under a runtime without `Bun` (e.g. a browser) the URL is imported directly and no scanning is performed;
  * shared modules are expected to be supplied by an import map.
  *
+ * If `check` is given, a remote bundle is passed to it before it is imported, and the plugin is refused if it
+ * throws. Under a runtime without `Bun` a plugin with a `check` is refused, as the bundle can't be checked
+ * before the browser imports it.
+ *
  * @param url the URL of the module to import.
  */
 export default async function loadPlugin(
@@ -138,6 +169,7 @@ export default async function loadPlugin(
   cacheFolder: string = path.join(os.homedir(), ".flowscripter", "plugin"),
   repoName: string = "default",
   fetchFn: FetchInterface["fetch"] = fetch,
+  check?: BundleCheck,
 ): Promise<Readonly<PluginLoadResult>> {
   const result: PluginLoadResult = {
     isValidPlugin: false,
@@ -145,13 +177,21 @@ export default async function loadPlugin(
     error: undefined,
   };
 
+  if (check !== undefined && !isBunRuntime()) {
+    result.error = new ProvenanceError(
+      "unsupported-runtime",
+      `Plugin from ${url} refused: provenance verification isn't supported in the browser`,
+    );
+    return result;
+  }
+
   let module;
 
   try {
     if (!isBunRuntime()) {
       module = await import(url);
     } else if (isRemoteUrl(url)) {
-      const localUrl = await getLocalUrl(url, cacheFolder, repoName, fetchFn);
+      const localUrl = await getLocalUrl(url, cacheFolder, repoName, fetchFn, check);
       const unprovided = findUnprovidedImport(await Bun.file(localUrl).text());
       if (unprovided !== undefined) {
         result.error = new Error(
@@ -160,6 +200,12 @@ export default async function loadPlugin(
         return result;
       }
       module = await import(localUrl);
+    } else if (check !== undefined) {
+      result.error = new ProvenanceError(
+        "unsupported-runtime",
+        `Plugin from ${url} refused: provenance verification needs an http(s) bundle URL`,
+      );
+      return result;
     } else {
       module = await import(url);
     }

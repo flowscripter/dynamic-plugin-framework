@@ -6,10 +6,21 @@ import type SearchQuery from "../../api/plugin_repository/SearchQuery.ts";
 import type FetchCapable from "../../api/fetch/FetchCapable.ts";
 import type FetchInterface from "../../api/fetch/FetchInterface.ts";
 import defaultFetch from "../../api/fetch/defaultFetch.ts";
-import loadPlugin from "../util/PluginLoader.ts";
+import loadPlugin, { type BundleCheck } from "../util/PluginLoader.ts";
+import type ProvenancePolicy from "../provenance/ProvenancePolicy.ts";
+import ProvenanceError from "../provenance/ProvenanceError.ts";
 
 interface RemoteManifestEntry {
   bundleUrl: string;
+  /**
+   * Optional sha256 (lowercase hex) of the bundle. Checked when a provenance policy is set.
+   */
+  sha256?: string;
+  /**
+   * Optional URL of the Sigstore attestation bundle covering the bundle. Required when a
+   * provenance policy is set.
+   */
+  attestationUrl?: string;
   pluginData?: Record<string, string>;
   extensionPoints: string[];
   scope?: string;
@@ -24,6 +35,14 @@ interface RemoteManifestEntry {
  * Fetches a manifest from `manifestUrl` (an array of plugin entries) on first use and caches
  * it in memory. Supports free-text search across plugin name, scope, and extension point IDs.
  * Plugin bundles are downloaded and cached in `cacheFolder` when extensions are instantiated.
+ *
+ * If a `provenancePolicy` is given, a bundle is only imported if the Sigstore attestation at its
+ * manifest entry's `attestationUrl` covers it and was signed by an identity the policy allows,
+ * and its sha256 matches the entry's `sha256` if present. The verified sha256 is recorded beside
+ * the cached bundle (`<bundle>.sha256`) and the cached file is checked against it before each
+ * later import, without fetching the attestation again. A refused plugin is reported as an
+ * invalid plugin with a {@link ProvenanceError}. With no policy nothing is verified and no
+ * attestation is fetched.
  */
 export default class HttpManifestPluginRepository
   implements MarketplacePluginRepository, FetchCapable
@@ -36,6 +55,8 @@ export default class HttpManifestPluginRepository
   private readonly cacheFolder: string;
   private cachedManifest: RemoteManifestEntry[] | undefined;
   private fetchFn: FetchInterface["fetch"] = defaultFetch;
+  private readonly provenancePolicy?: ProvenancePolicy;
+  private readonly verifiedDigests = new Map<string, string>();
 
   public constructor({
     manifestUrl,
@@ -43,18 +64,21 @@ export default class HttpManifestPluginRepository
     description,
     author,
     cacheFolder,
+    provenancePolicy,
   }: {
     manifestUrl: string;
     name: string;
     description?: string;
     author?: string;
     cacheFolder: string;
+    provenancePolicy?: ProvenancePolicy;
   }) {
     this.url = manifestUrl;
     this.name = name;
     this.description = description;
     this.author = author;
     this.cacheFolder = cacheFolder;
+    this.provenancePolicy = provenancePolicy;
   }
 
   public setFetch(fetchInterface: FetchInterface): void {
@@ -71,6 +95,95 @@ export default class HttpManifestPluginRepository
     }
     this.cachedManifest = (await response.json()) as RemoteManifestEntry[];
     return this.cachedManifest;
+  }
+
+  private bundleCheck(
+    entry: RemoteManifestEntry | undefined,
+    bundleUrl: string,
+  ): BundleCheck | undefined {
+    const policy = this.provenancePolicy;
+    if (policy === undefined) {
+      return undefined;
+    }
+    const label = entry ? `Plugin ${entry.scope ? `${entry.scope}/` : ""}${entry.name}` : "Plugin";
+    const refuse = (err: unknown): never => {
+      const reason = err instanceof ProvenanceError ? err.reason : "signature-failure";
+      const message = err instanceof Error ? err.message : String(err);
+      throw new ProvenanceError(reason, `${label} from ${bundleUrl} refused: ${message}`, {
+        cause: err,
+      });
+    };
+
+    return async (data, localPath, cached) => {
+      try {
+        const { digestArtifact, verifyBundle } = await import("../provenance/verifyProvenance.ts");
+        const digest = digestArtifact(data);
+        const digestFile = Bun.file(`${localPath}.sha256`);
+        const recorded =
+          this.verifiedDigests.get(localPath) ??
+          ((await digestFile.exists()) ? (await digestFile.text()).trim() : undefined);
+
+        if (cached && recorded !== undefined) {
+          if (recorded !== digest.sha256) {
+            throw new ProvenanceError(
+              "digest-mismatch",
+              "cached bundle sha256 does not match the verified sha256",
+            );
+          }
+          this.verifiedDigests.set(localPath, recorded);
+          return;
+        }
+
+        if (entry === undefined) {
+          throw new ProvenanceError("missing-attestation", "no manifest entry for the bundle");
+        }
+        if (entry.sha256 !== undefined && entry.sha256.toLowerCase() !== digest.sha256) {
+          throw new ProvenanceError(
+            "digest-mismatch",
+            "bundle sha256 does not match the manifest sha256",
+          );
+        }
+        if (entry.attestationUrl === undefined) {
+          throw new ProvenanceError("missing-attestation", "manifest entry has no attestationUrl");
+        }
+
+        let attestation: unknown;
+        try {
+          const response = await this.fetchFn(entry.attestationUrl);
+          if (!response.ok) {
+            throw new Error(`${response.status} ${response.statusText}`);
+          }
+          attestation = await response.json();
+        } catch (err) {
+          const message = err instanceof Error ? err.message : String(err);
+          throw new ProvenanceError(
+            "fetch-failure",
+            `failed to fetch attestation from ${entry.attestationUrl}: ${message}`,
+            { cause: err },
+          );
+        }
+
+        verifyAttestation(attestation, digest, policy, verifyBundle);
+
+        this.verifiedDigests.set(localPath, digest.sha256);
+        await Bun.write(digestFile, `${digest.sha256}\n`);
+      } catch (err) {
+        refuse(err);
+      }
+    };
+  }
+
+  private async loadEntry(bundleUrl: string) {
+    const entry = this.provenancePolicy
+      ? (await this.fetchManifest()).find((e) => e.bundleUrl === bundleUrl)
+      : undefined;
+    return loadPlugin(
+      bundleUrl,
+      this.cacheFolder,
+      this.name,
+      this.fetchFn,
+      this.bundleCheck(entry, bundleUrl),
+    );
   }
 
   private entryToDescriptor(entry: RemoteManifestEntry): VersionedPluginDescriptor {
@@ -136,8 +249,11 @@ export default class HttpManifestPluginRepository
       if (!entry.extensionPoints.includes(extensionPoint)) {
         continue;
       }
-      const result = await loadPlugin(entry.bundleUrl, this.cacheFolder, this.name, this.fetchFn);
+      const result = await this.loadEntry(entry.bundleUrl);
       if (!result.isValidPlugin || !result.plugin) {
+        if (result.error instanceof ProvenanceError) {
+          console.warn(result.error.message);
+        }
         continue;
       }
       for (let i = 0; i < result.plugin.extensionDescriptors.length; i++) {
@@ -163,14 +279,13 @@ export default class HttpManifestPluginRepository
   public async getExtensionDescriptorFromExtensionEntry(
     extensionEntry: ExtensionEntry,
   ): Promise<Readonly<ExtensionDescriptor>> {
-    const result = await loadPlugin(
-      extensionEntry.pluginId,
-      this.cacheFolder,
-      this.name,
-      this.fetchFn,
-    );
+    const result = await this.loadEntry(extensionEntry.pluginId);
     if (!result.isValidPlugin || !result.plugin) {
-      return Promise.reject(new Error(`Failed to load plugin from ${extensionEntry.pluginId}`));
+      return Promise.reject(
+        result.error instanceof ProvenanceError
+          ? result.error
+          : new Error(`Failed to load plugin from ${extensionEntry.pluginId}`),
+      );
     }
     const extensionId = parseInt(extensionEntry.extensionId);
     if (
@@ -182,4 +297,39 @@ export default class HttpManifestPluginRepository
     }
     return result.plugin.extensionDescriptors[extensionId]!;
   }
+}
+
+/**
+ * Verifies an attestation document: either a single Sigstore bundle, or an object with an
+ * `attestations` array of `{ bundle }` (the GitHub attestations API and npm registry format),
+ * in which case any one bundle passing is enough.
+ */
+function verifyAttestation(
+  attestation: unknown,
+  digest: { sha256: string; sha512: string },
+  policy: ProvenancePolicy,
+  verifyBundle: (
+    bundle: unknown,
+    digest: { sha256: string; sha512: string },
+    policy: ProvenancePolicy,
+  ) => unknown,
+): void {
+  const list = (attestation as { attestations?: unknown } | null)?.attestations;
+  if (!Array.isArray(list)) {
+    verifyBundle(attestation, digest, policy);
+    return;
+  }
+  if (list.length === 0) {
+    throw new ProvenanceError("missing-attestation", "attestation document lists no attestations");
+  }
+  let lastError: unknown;
+  for (const item of list) {
+    try {
+      verifyBundle((item as { bundle?: unknown }).bundle, digest, policy);
+      return;
+    } catch (err) {
+      lastError = err;
+    }
+  }
+  throw lastError;
 }

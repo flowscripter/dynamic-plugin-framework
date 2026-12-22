@@ -31,3 +31,11 @@ Lint:
 Generate HTML API Documentation:
 
 `bunx typedoc index.ts`
+
+Refresh the bundled Sigstore trusted root (used for plugin provenance verification when the
+provenance policy doesn't give its own `trustedRoot`):
+
+`curl -fsSL -o src/plugin_manager/provenance/trusted_root.json https://raw.githubusercontent.com/sigstore/root-signing/main/targets/trusted_root.json`
+
+The provenance test fixtures in `tests/fixtures/provenance/` are `sigstore@5.0.3` from npm and its
+SLSA provenance attestation from `https://registry.npmjs.org/-/npm/v1/attestations/sigstore@5.0.3`.
