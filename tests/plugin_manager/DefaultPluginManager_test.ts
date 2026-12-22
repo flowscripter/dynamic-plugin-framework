@@ -67,8 +67,8 @@ describe("DefaultPluginManager Tests", () => {
 
     const extensionInfo = extensionInfos[0];
 
-    expect(extensionInfo.pluginData?.get("foo"), "bar");
-    expect(extensionInfo.extensionData?.get("foo"), "bar");
+    expect(extensionInfo.pluginData?.get("foo")).toBe("bar");
+    expect(extensionInfo.extensionData?.get("foo")).toBe("bar");
 
     const instance = (await defaultPluginManager.instantiate(
       extensionInfo.extensionHandle,

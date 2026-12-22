@@ -33,6 +33,7 @@ export default class UrlListPluginRepository implements PluginRepository {
       } catch (err) {
         throw new Error(
           `Cannot parse ${urlAndExtensionPoint.url} as a URL: ${(err as Error).message}`,
+          { cause: err },
         );
       }
       if (
@@ -113,7 +114,7 @@ export default class UrlListPluginRepository implements PluginRepository {
       return Promise.reject(`Plugin ID ${extensionEntry.pluginId} is unknown`);
     }
 
-    let extensionId = -1;
+    let extensionId: number;
 
     try {
       extensionId = parseInt(extensionEntry.extensionId);
