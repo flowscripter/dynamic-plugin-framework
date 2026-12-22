@@ -1,10 +1,20 @@
-import { afterEach, beforeAll, beforeEach, describe, expect, it, spyOn } from "bun:test";
+import {
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  spyOn,
+} from "bun:test";
 import { createHash } from "node:crypto";
 import { mkdtemp, mkdir, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import process from "node:process";
-import NpmPluginManager, { resolveForPlatform } from "../../src/plugin_manager/NpmPluginManager.ts";
+import NpmPluginManager, {
+  resolveForPlatform,
+} from "../../src/plugin_manager/NpmPluginManager.ts";
 import NpmPluginRepository from "../../src/plugin_manager/plugin_repository/NpmPluginRepository.ts";
 import type SearchQuery from "../../src/api/plugin_repository/SearchQuery.ts";
 import type VersionedPluginDescriptor from "../../src/api/plugin_repository/VersionedPluginDescriptor.ts";
@@ -42,7 +52,9 @@ class MockRemote {
     public readonly url: string = "https://registry.example.com",
   ) {}
 
-  async *search(_query: SearchQuery): AsyncIterable<Readonly<VersionedPluginDescriptor>> {
+  async *search(
+    _query: SearchQuery,
+  ): AsyncIterable<Readonly<VersionedPluginDescriptor>> {
     yield* this.descriptors;
   }
 
@@ -55,7 +67,9 @@ class MockRemote {
     version?: string,
   ): Promise<Readonly<VersionedPluginDescriptor> | undefined> {
     this.receivedVersions.push(version);
-    return this.descriptors.find((d) => (d.scope ? `${d.scope}/${d.name}` : d.name) === pluginId);
+    return this.descriptors.find(
+      (d) => (d.scope ? `${d.scope}/${d.name}` : d.name) === pluginId,
+    );
   }
 
   scanForExtensions(_ep: string): AsyncIterable<Readonly<ExtensionEntry>> {
@@ -98,7 +112,10 @@ afterEach(async () => {
 describe("NpmPluginManager", () => {
   describe("search()", () => {
     it("yields descriptors from a single remote", async () => {
-      const remote = new MockRemote([makeDescriptor("plugin-a"), makeDescriptor("plugin-b")]);
+      const remote = new MockRemote([
+        makeDescriptor("plugin-a"),
+        makeDescriptor("plugin-b"),
+      ]);
       const manager = new NpmPluginManager(
         [remote] as unknown as NpmjsPluginRepository[],
         new MockLocal() as unknown as NpmPluginRepository,
@@ -116,7 +133,10 @@ describe("NpmPluginManager", () => {
 
     it("yields descriptors from multiple remotes in order", async () => {
       const remote1 = new MockRemote([makeDescriptor("plugin-a")]);
-      const remote2 = new MockRemote([makeDescriptor("plugin-b"), makeDescriptor("plugin-c")]);
+      const remote2 = new MockRemote([
+        makeDescriptor("plugin-b"),
+        makeDescriptor("plugin-c"),
+      ]);
       const manager = new NpmPluginManager(
         [remote1, remote2] as unknown as NpmjsPluginRepository[],
         new MockLocal() as unknown as NpmPluginRepository,
@@ -152,7 +172,10 @@ describe("NpmPluginManager", () => {
         nodeModulesPath: nodeModulesDir,
         packageJsonNamespace: NAMESPACE,
       });
-      const manager = new NpmPluginManager([remote] as unknown as NpmjsPluginRepository[], repo);
+      const manager = new NpmPluginManager(
+        [remote] as unknown as NpmjsPluginRepository[],
+        repo,
+      );
 
       const calls: Array<{ command: ReadonlyArray<string>; cwd: string }> = [];
       const fakeSpawn: SpawnInterface = {
@@ -175,7 +198,10 @@ describe("NpmPluginManager", () => {
         nodeModulesPath: nodeModulesDir,
         packageJsonNamespace: NAMESPACE,
       });
-      const manager = new NpmPluginManager([remote] as unknown as NpmjsPluginRepository[], repo);
+      const manager = new NpmPluginManager(
+        [remote] as unknown as NpmjsPluginRepository[],
+        repo,
+      );
 
       const calls: Array<{ command: ReadonlyArray<string>; cwd: string }> = [];
       const fakeSpawn: SpawnInterface = {
@@ -195,8 +221,14 @@ describe("NpmPluginManager", () => {
 
   describe("install() registry binding", () => {
     it("passes the registry of the remote the plugin was found in", async () => {
-      const first = new MockRemote([makeDescriptor("other")], "https://first.example.com");
-      const second = new MockRemote([makeDescriptor("plugin-a")], "https://second.example.com");
+      const first = new MockRemote(
+        [makeDescriptor("other")],
+        "https://first.example.com",
+      );
+      const second = new MockRemote(
+        [makeDescriptor("plugin-a")],
+        "https://second.example.com",
+      );
       const repo = new NpmPluginRepository({
         nodeModulesPath: nodeModulesDir,
         packageJsonNamespace: NAMESPACE,
@@ -223,14 +255,19 @@ describe("NpmPluginManager", () => {
       const dep = makeDescriptor("dep-a");
       const plugin: VersionedPluginDescriptor = {
         ...makeDescriptor("plugin-a"),
-        dependencies: [{ scope: undefined, name: "dep-a", versionRange: "^1.0.0" }],
+        dependencies: [
+          { scope: undefined, name: "dep-a", versionRange: "^1.0.0" },
+        ],
       };
       const remote = new MockRemote([plugin, dep], "https://only.example.com");
       const repo = new NpmPluginRepository({
         nodeModulesPath: nodeModulesDir,
         packageJsonNamespace: NAMESPACE,
       });
-      const manager = new NpmPluginManager([remote] as unknown as NpmjsPluginRepository[], repo);
+      const manager = new NpmPluginManager(
+        [remote] as unknown as NpmjsPluginRepository[],
+        repo,
+      );
       const calls: Array<ReadonlyArray<string>> = [];
       manager.setSpawn({
         spawn: (command) => {
@@ -254,11 +291,16 @@ describe("NpmPluginManager", () => {
         nodeModulesPath: nodeModulesDir,
         packageJsonNamespace: NAMESPACE,
       });
-      const manager = new NpmPluginManager([] as unknown as NpmjsPluginRepository[], repo);
+      const manager = new NpmPluginManager(
+        [] as unknown as NpmjsPluginRepository[],
+        repo,
+      );
 
       // an unrecognised dependency specifier makes real `bun remove` exit non-zero
       // regardless of package.json/node_modules state.
-      await expect(manager.uninstall("not a valid package name!!")).rejects.toThrow();
+      await expect(
+        manager.uninstall("not a valid package name!!"),
+      ).rejects.toThrow();
     });
   });
 
@@ -271,7 +313,9 @@ describe("NpmPluginManager", () => {
         // ancestor's package.json, and installs there instead of into `cwd` - while still
         // exiting 0. Uses a real (non-mocked) spawn of the actual `bun` binary, and a local
         // file-path "package" instead of a registry package, so this stays network-free.
-        const root = await mkdtemp(path.join(tmpdir(), "npm-manager-ancestor-test-"));
+        const root = await mkdtemp(
+          path.join(tmpdir(), "npm-manager-ancestor-test-"),
+        );
         try {
           await Bun.write(
             path.join(root, "package.json"),
@@ -282,13 +326,25 @@ describe("NpmPluginManager", () => {
           await mkdir(fixturePkgDir, { recursive: true });
           await Bun.write(
             path.join(fixturePkgDir, "package.json"),
-            JSON.stringify({ name: "fixture-pkg", version: "1.0.0", main: "index.js" }),
+            JSON.stringify({
+              name: "fixture-pkg",
+              version: "1.0.0",
+              main: "index.js",
+            }),
           );
-          await Bun.write(path.join(fixturePkgDir, "index.js"), "module.exports = 1;\n");
+          await Bun.write(
+            path.join(fixturePkgDir, "index.js"),
+            "module.exports = 1;\n",
+          );
 
           // Deliberately nested below `root` with no package.json of its own, and not
           // pre-created - installOne() must create it.
-          const nodeModulesPath = path.join(root, "nested", "plugins", "node_modules");
+          const nodeModulesPath = path.join(
+            root,
+            "nested",
+            "plugins",
+            "node_modules",
+          );
 
           const repo = new NpmPluginRepository({
             nodeModulesPath,
@@ -323,8 +379,12 @@ describe("NpmPluginManager", () => {
 
   describe("checkForUpdates()", () => {
     it("yields entries where remote has a higher version", async () => {
-      const local = new MockRemote([makeDescriptor("my-plugin", "1.0.0", "my-plugin")]);
-      const remote = new MockRemote([makeDescriptor("my-plugin", "2.0.0", "my-plugin")]);
+      const local = new MockRemote([
+        makeDescriptor("my-plugin", "1.0.0", "my-plugin"),
+      ]);
+      const remote = new MockRemote([
+        makeDescriptor("my-plugin", "2.0.0", "my-plugin"),
+      ]);
 
       const manager = new NpmPluginManager(
         [remote] as unknown as NpmjsPluginRepository[],
@@ -340,8 +400,12 @@ describe("NpmPluginManager", () => {
     });
 
     it("does not yield entries where local version is current", async () => {
-      const local = new MockRemote([makeDescriptor("my-plugin", "2.0.0", "my-plugin")]);
-      const remote = new MockRemote([makeDescriptor("my-plugin", "2.0.0", "my-plugin")]);
+      const local = new MockRemote([
+        makeDescriptor("my-plugin", "2.0.0", "my-plugin"),
+      ]);
+      const remote = new MockRemote([
+        makeDescriptor("my-plugin", "2.0.0", "my-plugin"),
+      ]);
 
       const manager = new NpmPluginManager(
         [remote] as unknown as NpmjsPluginRepository[],
@@ -355,8 +419,12 @@ describe("NpmPluginManager", () => {
     });
 
     it("does not yield entries where local version is newer", async () => {
-      const local = new MockRemote([makeDescriptor("my-plugin", "3.0.0", "my-plugin")]);
-      const remote = new MockRemote([makeDescriptor("my-plugin", "2.0.0", "my-plugin")]);
+      const local = new MockRemote([
+        makeDescriptor("my-plugin", "3.0.0", "my-plugin"),
+      ]);
+      const remote = new MockRemote([
+        makeDescriptor("my-plugin", "2.0.0", "my-plugin"),
+      ]);
 
       const manager = new NpmPluginManager(
         [remote] as unknown as NpmjsPluginRepository[],
@@ -370,8 +438,12 @@ describe("NpmPluginManager", () => {
     });
 
     it("skips plugins in local that are not in remote", async () => {
-      const local = new MockRemote([makeDescriptor("local-only", "1.0.0", "local-only")]);
-      const remote = new MockRemote([makeDescriptor("remote-only", "2.0.0", "remote-only")]);
+      const local = new MockRemote([
+        makeDescriptor("local-only", "1.0.0", "local-only"),
+      ]);
+      const remote = new MockRemote([
+        makeDescriptor("remote-only", "2.0.0", "remote-only"),
+      ]);
 
       const manager = new NpmPluginManager(
         [remote] as unknown as NpmjsPluginRepository[],
@@ -412,13 +484,17 @@ describe("NpmPluginManager", () => {
         [] as unknown as NpmjsPluginRepository[],
         new MockLocal() as unknown as NpmPluginRepository,
       );
-      expect(() => manager.checkForUpdates()).toThrow("No remote repository configured");
+      expect(() => manager.checkForUpdates()).toThrow(
+        "No remote repository configured",
+      );
     });
   });
 
   describe("checkAvailable()", () => {
     it("returns true when the plugin is found on the first remote", async () => {
-      const remote1 = new MockRemote([makeDescriptor("my-plugin", "1.0.0", "my-plugin")]);
+      const remote1 = new MockRemote([
+        makeDescriptor("my-plugin", "1.0.0", "my-plugin"),
+      ]);
       const remote2 = new MockRemote([]);
       const manager = new NpmPluginManager(
         [remote1, remote2] as unknown as NpmjsPluginRepository[],
@@ -430,7 +506,9 @@ describe("NpmPluginManager", () => {
 
     it("returns true when the plugin is found on a later remote after an earlier miss", async () => {
       const remote1 = new MockRemote([]);
-      const remote2 = new MockRemote([makeDescriptor("my-plugin", "1.0.0", "my-plugin")]);
+      const remote2 = new MockRemote([
+        makeDescriptor("my-plugin", "1.0.0", "my-plugin"),
+      ]);
       const manager = new NpmPluginManager(
         [remote1, remote2] as unknown as NpmjsPluginRepository[],
         new MockLocal() as unknown as NpmPluginRepository,
@@ -460,7 +538,9 @@ describe("NpmPluginManager", () => {
     });
 
     it("returns true when the requested version matches the remote's current version", async () => {
-      const remote = new MockRemote([makeDescriptor("my-plugin", "1.2.3", "my-plugin")]);
+      const remote = new MockRemote([
+        makeDescriptor("my-plugin", "1.2.3", "my-plugin"),
+      ]);
       const manager = new NpmPluginManager(
         [remote] as unknown as NpmjsPluginRepository[],
         new MockLocal() as unknown as NpmPluginRepository,
@@ -470,7 +550,9 @@ describe("NpmPluginManager", () => {
     });
 
     it("returns false when the requested version does not match the remote's current version", async () => {
-      const remote = new MockRemote([makeDescriptor("my-plugin", "1.2.3", "my-plugin")]);
+      const remote = new MockRemote([
+        makeDescriptor("my-plugin", "1.2.3", "my-plugin"),
+      ]);
       const manager = new NpmPluginManager(
         [remote] as unknown as NpmjsPluginRepository[],
         new MockLocal() as unknown as NpmPluginRepository,
@@ -480,7 +562,9 @@ describe("NpmPluginManager", () => {
     });
 
     it("passes the requested version through to the remote's getPlugin() for a targeted lookup", async () => {
-      const remote = new MockRemote([makeDescriptor("my-plugin", "1.2.3", "my-plugin")]);
+      const remote = new MockRemote([
+        makeDescriptor("my-plugin", "1.2.3", "my-plugin"),
+      ]);
       const manager = new NpmPluginManager(
         [remote] as unknown as NpmjsPluginRepository[],
         new MockLocal() as unknown as NpmPluginRepository,
@@ -531,11 +615,18 @@ describe("NpmPluginManager", () => {
         return Promise.resolve();
       }
 
-      getRegisteredExtensions(_extensionPoint: string): Promise<ReadonlyArray<ExtensionInfo>> {
-        return Promise.resolve([{ extensionHandle: "mock-handle", pluginData: undefined }]);
+      getRegisteredExtensions(
+        _extensionPoint: string,
+      ): Promise<ReadonlyArray<ExtensionInfo>> {
+        return Promise.resolve([
+          { extensionHandle: "mock-handle", pluginData: undefined },
+        ]);
       }
 
-      instantiate(extensionHandle: string, _hostData?: Map<string, string>): Promise<unknown> {
+      instantiate(
+        extensionHandle: string,
+        _hostData?: Map<string, string>,
+      ): Promise<unknown> {
         this.instantiateCalls.push(extensionHandle);
         return Promise.resolve("mock-instance");
       }
@@ -656,7 +747,9 @@ describe("NpmPluginManager", () => {
         "Neither 'bun' nor 'npm' found on PATH",
       );
 
-      which.mockImplementation((binary: string) => (binary === "npm" ? "/usr/bin/npm" : null));
+      which.mockImplementation((binary: string) =>
+        binary === "npm" ? "/usr/bin/npm" : null,
+      );
       await manager.install(makeDescriptor("plugin-a"));
 
       expect(calls[0]).toEqual([
@@ -703,7 +796,11 @@ describe("NpmPluginManager", () => {
     it("leaves the command untouched on non-win32 platforms", () => {
       Object.defineProperty(process, "platform", { value: "linux" });
 
-      expect(resolveForPlatform(["npm", "install", "foo"])).toEqual(["npm", "install", "foo"]);
+      expect(resolveForPlatform(["npm", "install", "foo"])).toEqual([
+        "npm",
+        "install",
+        "foo",
+      ]);
     });
 
     it("wraps a resolved .cmd shim through cmd.exe on win32", () => {
@@ -740,7 +837,11 @@ describe("NpmPluginManager", () => {
       Object.defineProperty(process, "platform", { value: "win32" });
       spyOn(Bun, "which").mockImplementation(() => null);
 
-      expect(resolveForPlatform(["npm", "install", "foo"])).toEqual(["npm", "install", "foo"]);
+      expect(resolveForPlatform(["npm", "install", "foo"])).toEqual([
+        "npm",
+        "install",
+        "foo",
+      ]);
     });
   });
 
@@ -760,7 +861,10 @@ describe("NpmPluginManager", () => {
         nodeModulesPath: nodeModulesDir,
         packageJsonNamespace: NAMESPACE,
       });
-      const manager = new NpmPluginManager([] as unknown as NpmjsPluginRepository[], repo);
+      const manager = new NpmPluginManager(
+        [] as unknown as NpmjsPluginRepository[],
+        repo,
+      );
 
       const calls: Array<{ command: ReadonlyArray<string>; cwd: string }> = [];
       const fakeSpawn: SpawnInterface = {
@@ -785,14 +889,19 @@ describe("NpmPluginManager", () => {
         nodeModulesPath: nodeModulesDir,
         packageJsonNamespace: NAMESPACE,
       });
-      const manager = new NpmPluginManager([] as unknown as NpmjsPluginRepository[], repo);
+      const manager = new NpmPluginManager(
+        [] as unknown as NpmjsPluginRepository[],
+        repo,
+      );
 
       const fakeSpawn: SpawnInterface = {
         spawn: () => Promise.resolve({ ok: false, error: new Error("ENOENT") }),
       };
       manager.setSpawn(fakeSpawn);
 
-      await expect(manager.uninstall("my-plugin")).rejects.toThrow("failed to launch: ENOENT");
+      await expect(manager.uninstall("my-plugin")).rejects.toThrow(
+        "failed to launch: ENOENT",
+      );
     });
 
     it("throws with the exit code when the injected SpawnInterface exits non-zero", async () => {
@@ -800,14 +909,19 @@ describe("NpmPluginManager", () => {
         nodeModulesPath: nodeModulesDir,
         packageJsonNamespace: NAMESPACE,
       });
-      const manager = new NpmPluginManager([] as unknown as NpmjsPluginRepository[], repo);
+      const manager = new NpmPluginManager(
+        [] as unknown as NpmjsPluginRepository[],
+        repo,
+      );
 
       const fakeSpawn: SpawnInterface = {
         spawn: () => Promise.resolve({ ok: false, exitCode: 7 }),
       };
       manager.setSpawn(fakeSpawn);
 
-      await expect(manager.uninstall("my-plugin")).rejects.toThrow("failed with exit code 7");
+      await expect(manager.uninstall("my-plugin")).rejects.toThrow(
+        "failed with exit code 7",
+      );
     });
 
     it("passes installTimeoutMs through to the injected SpawnInterface", async () => {
@@ -815,9 +929,13 @@ describe("NpmPluginManager", () => {
         nodeModulesPath: nodeModulesDir,
         packageJsonNamespace: NAMESPACE,
       });
-      const manager = new NpmPluginManager([] as unknown as NpmjsPluginRepository[], repo, {
-        installTimeoutMs: 5_000,
-      });
+      const manager = new NpmPluginManager(
+        [] as unknown as NpmjsPluginRepository[],
+        repo,
+        {
+          installTimeoutMs: 5_000,
+        },
+      );
 
       const calls: Array<{ timeoutMs: number | undefined }> = [];
       const fakeSpawn: SpawnInterface = {
@@ -838,16 +956,22 @@ describe("NpmPluginManager", () => {
         nodeModulesPath: nodeModulesDir,
         packageJsonNamespace: NAMESPACE,
       });
-      const manager = new NpmPluginManager([] as unknown as NpmjsPluginRepository[], repo, {
-        installTimeoutMs: 5_000,
-      });
+      const manager = new NpmPluginManager(
+        [] as unknown as NpmjsPluginRepository[],
+        repo,
+        {
+          installTimeoutMs: 5_000,
+        },
+      );
 
       const fakeSpawn: SpawnInterface = {
         spawn: () => Promise.resolve({ ok: false, timedOut: true }),
       };
       manager.setSpawn(fakeSpawn);
 
-      await expect(manager.uninstall("my-plugin")).rejects.toThrow("timed out after 5000ms");
+      await expect(manager.uninstall("my-plugin")).rejects.toThrow(
+        "timed out after 5000ms",
+      );
     });
   });
 
@@ -857,14 +981,20 @@ describe("NpmPluginManager", () => {
         nodeModulesPath: nodeModulesDir,
         packageJsonNamespace: NAMESPACE,
       });
-      const manager = new NpmPluginManager([] as unknown as NpmjsPluginRepository[], repo, {
-        installCommand: `${process.execPath} -e`,
-        installTimeoutMs: 10_000,
-      });
+      const manager = new NpmPluginManager(
+        [] as unknown as NpmjsPluginRepository[],
+        repo,
+        {
+          installCommand: `${process.execPath} -e`,
+          installTimeoutMs: 10_000,
+        },
+      );
 
       // installCommand's binary is process.execPath, so the "package" arg becomes an inline
       // script that exits immediately - exercises the real Bun.spawn path without hanging.
-      await expect(manager.uninstall('console.log("noop")')).resolves.toBeUndefined();
+      await expect(
+        manager.uninstall('console.log("noop")'),
+      ).resolves.toBeUndefined();
     });
 
     it("kills a hanging command and throws a clear timeout error instead of hanging forever", async () => {
@@ -872,17 +1002,21 @@ describe("NpmPluginManager", () => {
         nodeModulesPath: nodeModulesDir,
         packageJsonNamespace: NAMESPACE,
       });
-      const manager = new NpmPluginManager([] as unknown as NpmjsPluginRepository[], repo, {
-        installCommand: `${process.execPath} -e`,
-        installTimeoutMs: 50,
-      });
+      const manager = new NpmPluginManager(
+        [] as unknown as NpmjsPluginRepository[],
+        repo,
+        {
+          installCommand: `${process.execPath} -e`,
+          installTimeoutMs: 50,
+        },
+      );
 
       // Deliberately hangs forever - exercises the timeout kill path. A short installTimeoutMs
       // (50ms) keeps this test fast; if the timeout mechanism were broken this test would hang
       // rather than fail cleanly.
-      await expect(manager.uninstall("setInterval(() => {}, 1000)")).rejects.toThrow(
-        "timed out after 50ms",
-      );
+      await expect(
+        manager.uninstall("setInterval(() => {}, 1000)"),
+      ).rejects.toThrow("timed out after 50ms");
     });
   });
 
@@ -892,7 +1026,10 @@ describe("NpmPluginManager", () => {
     const ATTESTATIONS_URL = `${REGISTRY}/-/npm/v1/attestations/sigstore@5.0.3`;
     const POLICY = {
       allowedIdentities: [
-        { repository: "sigstore/sigstore-js", workflow: ".github/workflows/release.yml" },
+        {
+          repository: "sigstore/sigstore-js",
+          workflow: ".github/workflows/release.yml",
+        },
       ],
     };
 
@@ -900,7 +1037,9 @@ describe("NpmPluginManager", () => {
     let bundle: unknown;
 
     beforeAll(async () => {
-      const tarball = await Bun.file(path.join(FIXTURES, "sigstore-5.0.3.tgz")).bytes();
+      const tarball = await Bun.file(
+        path.join(FIXTURES, "sigstore-5.0.3.tgz"),
+      ).bytes();
       integrity = `sha512-${createHash("sha512").update(tarball).digest("base64")}`;
       bundle = await Bun.file(path.join(FIXTURES, "bundle.slsa.json")).json();
     });
@@ -909,10 +1048,16 @@ describe("NpmPluginManager", () => {
       distIntegrity?: string;
       attestations?: unknown;
       lockIntegrity?: string;
-      policy?: typeof POLICY | { allowedIdentities: Array<{ repository: string }> };
+      policy?:
+        typeof POLICY | { allowedIdentities: Array<{ repository: string }> };
     }
 
-    function setup({ distIntegrity, attestations, lockIntegrity, policy }: Setup = {}) {
+    function setup({
+      distIntegrity,
+      attestations,
+      lockIntegrity,
+      policy,
+    }: Setup = {}) {
       const fetched: string[] = [];
       const remote = new NpmjsPluginRepository({
         name: "registry",
@@ -953,12 +1098,21 @@ describe("NpmPluginManager", () => {
         spawn: async (command, options) => {
           calls.push(command);
           if (command[1] === "add") {
-            await mkdir(path.join(nodeModulesDir, "sigstore"), { recursive: true });
+            await mkdir(path.join(nodeModulesDir, "sigstore"), {
+              recursive: true,
+            });
             await Bun.write(
               path.join(nodeModulesDir, "sigstore", "package.json"),
-              JSON.stringify({ name: "sigstore", version: "5.0.3", main: "index.js" }),
+              JSON.stringify({
+                name: "sigstore",
+                version: "5.0.3",
+                main: "index.js",
+              }),
             );
-            await Bun.write(path.join(nodeModulesDir, "sigstore", "index.js"), "export {};\n");
+            await Bun.write(
+              path.join(nodeModulesDir, "sigstore", "index.js"),
+              "export {};\n",
+            );
             await Bun.write(
               path.join(options.cwd, "bun.lock"),
               `{\n  "lockfileVersion": 1,\n  "packages": {\n    "sigstore": ["sigstore@5.0.3", "", {}, "${lockIntegrity ?? integrity}"],\n  },\n}\n`,
@@ -972,7 +1126,10 @@ describe("NpmPluginManager", () => {
 
     const slsa = () => ({
       attestations: [
-        { predicateType: "https://github.com/npm/attestation/tree/main/specs/publish/v0.1" },
+        {
+          predicateType:
+            "https://github.com/npm/attestation/tree/main/specs/publish/v0.1",
+        },
         { predicateType: "https://slsa.dev/provenance/v1", bundle },
       ],
     });
@@ -997,7 +1154,9 @@ describe("NpmPluginManager", () => {
     it("refuses a version without provenance before installing it", async () => {
       const { manager, calls } = setup();
 
-      const error = await manager.install(makeDescriptor("sigstore", "5.0.3")).catch((e) => e);
+      const error = await manager
+        .install(makeDescriptor("sigstore", "5.0.3"))
+        .catch((e) => e);
 
       expect(error).toBeInstanceOf(ProvenanceError);
       expect((error as ProvenanceError).reason).toEqual("missing-attestation");
@@ -1009,7 +1168,9 @@ describe("NpmPluginManager", () => {
     it("refuses a version whose attestations have no SLSA provenance", async () => {
       const { manager, calls } = setup({ attestations: { attestations: [] } });
 
-      const error = await manager.install(makeDescriptor("sigstore", "5.0.3")).catch((e) => e);
+      const error = await manager
+        .install(makeDescriptor("sigstore", "5.0.3"))
+        .catch((e) => e);
 
       expect((error as ProvenanceError).reason).toEqual("missing-attestation");
       expect(calls.length).toBe(0);
@@ -1021,7 +1182,9 @@ describe("NpmPluginManager", () => {
         policy: { allowedIdentities: [{ repository: "other/repo" }] },
       });
 
-      const error = await manager.install(makeDescriptor("sigstore", "5.0.3")).catch((e) => e);
+      const error = await manager
+        .install(makeDescriptor("sigstore", "5.0.3"))
+        .catch((e) => e);
 
       expect((error as ProvenanceError).reason).toEqual("identity-not-allowed");
       expect(calls.length).toBe(0);
@@ -1029,21 +1192,34 @@ describe("NpmPluginManager", () => {
 
     it("refuses a version whose dist.integrity differs from the attested digest", async () => {
       const other = `sha512-${createHash("sha512").update("other").digest("base64")}`;
-      const { manager, calls } = setup({ attestations: slsa(), distIntegrity: other });
+      const { manager, calls } = setup({
+        attestations: slsa(),
+        distIntegrity: other,
+      });
 
-      const error = await manager.install(makeDescriptor("sigstore", "5.0.3")).catch((e) => e);
+      const error = await manager
+        .install(makeDescriptor("sigstore", "5.0.3"))
+        .catch((e) => e);
 
       expect((error as ProvenanceError).reason).toEqual("digest-mismatch");
       expect(calls.length).toBe(0);
     });
 
     it("removes the package if the installed integrity differs from the verified one", async () => {
-      const { manager, calls } = setup({ attestations: slsa(), lockIntegrity: "sha512-other" });
+      const { manager, calls } = setup({
+        attestations: slsa(),
+        lockIntegrity: "sha512-other",
+      });
 
-      const error = await manager.install(makeDescriptor("sigstore", "5.0.3")).catch((e) => e);
+      const error = await manager
+        .install(makeDescriptor("sigstore", "5.0.3"))
+        .catch((e) => e);
 
       expect((error as ProvenanceError).reason).toEqual("digest-mismatch");
-      expect(calls.map((c) => c.slice(0, 2).join(" "))).toEqual(["bun add", "bun remove"]);
+      expect(calls.map((c) => c.slice(0, 2).join(" "))).toEqual([
+        "bun add",
+        "bun remove",
+      ]);
       expect(await Bun.file(recordPath()).exists()).toBe(false);
     });
 
@@ -1073,7 +1249,9 @@ describe("NpmPluginManager", () => {
         nodeModulesPath: nodeModulesDir,
         packageJsonNamespace: NAMESPACE,
       });
-      const manager = new NpmPluginManager([remote], repo, { installCommand: "bun add" });
+      const manager = new NpmPluginManager([remote], repo, {
+        installCommand: "bun add",
+      });
       const calls: Array<ReadonlyArray<string>> = [];
       manager.setSpawn({
         spawn: (command) => {
@@ -1085,7 +1263,9 @@ describe("NpmPluginManager", () => {
       await manager.install(makeDescriptor("sigstore", "5.0.3"));
 
       expect(calls.length).toBe(1);
-      expect(fetched.some((url) => url.includes("/-/npm/v1/attestations/"))).toBe(false);
+      expect(
+        fetched.some((url) => url.includes("/-/npm/v1/attestations/")),
+      ).toBe(false);
       expect(await Bun.file(recordPath()).exists()).toBe(false);
     });
   });

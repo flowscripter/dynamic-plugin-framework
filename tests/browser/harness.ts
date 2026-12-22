@@ -6,7 +6,10 @@ import {
   UrlListPluginRepository,
 } from "../../index.ts";
 import loadPlugin from "../../src/plugin_manager/util/PluginLoader.ts";
-import { EXTENSION_POINT_1, type ExtensionPoint1 } from "../fixtures/Constants.ts";
+import {
+  EXTENSION_POINT_1,
+  type ExtensionPoint1,
+} from "../fixtures/Constants.ts";
 
 function manifestRepository(token: string): HttpManifestPluginRepository {
   return new HttpManifestPluginRepository({
@@ -17,7 +20,10 @@ function manifestRepository(token: string): HttpManifestPluginRepository {
 }
 
 function httpPluginManager(token: string): HttpPluginManager {
-  return new HttpPluginManager([manifestRepository(token)], new IndexedDbPluginRepository());
+  return new HttpPluginManager(
+    [manifestRepository(token)],
+    new IndexedDbPluginRepository(),
+  );
 }
 
 async function sayHelloAll(
@@ -29,7 +35,9 @@ async function sayHelloAll(
   await manager.registerExtensions(EXTENSION_POINT_1);
   const greetings: string[] = [];
   for (const info of await manager.getRegisteredExtensions(EXTENSION_POINT_1)) {
-    const extension = (await manager.instantiate(info.extensionHandle)) as ExtensionPoint1;
+    const extension = (await manager.instantiate(
+      info.extensionHandle,
+    )) as ExtensionPoint1;
     greetings.push(extension.sayHello());
   }
   return greetings.sort();

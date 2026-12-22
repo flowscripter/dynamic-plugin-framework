@@ -12,7 +12,9 @@ afterEach(() => {
   globalThis.fetch = originalFetch;
 });
 
-function makeSearchResult(packages: Array<{ name: string; version: string; keywords?: string[] }>) {
+function makeSearchResult(
+  packages: Array<{ name: string; version: string; keywords?: string[] }>,
+) {
   return {
     objects: packages.map((pkg) => ({
       package: {
@@ -78,7 +80,11 @@ describe("NpmjsPluginRepository Tests", () => {
       ]);
       mockFetch(searchResult, makePackageMeta(["ep1"]));
 
-      const results: { pluginId: string; name: string; extensionPoints: string[] }[] = [];
+      const results: {
+        pluginId: string;
+        name: string;
+        extensionPoints: string[];
+      }[] = [];
       for await (const d of repo.search({ text: "plugin" })) {
         results.push(d);
       }
@@ -105,7 +111,11 @@ describe("NpmjsPluginRepository Tests", () => {
 
     it("handles scoped packages correctly", async () => {
       const searchResult = makeSearchResult([
-        { name: "@myscope/scoped-plugin", version: "2.0.0", keywords: [NAMESPACE] },
+        {
+          name: "@myscope/scoped-plugin",
+          version: "2.0.0",
+          keywords: [NAMESPACE],
+        },
       ]);
       mockFetch(searchResult, makePackageMeta(["ep1"]));
 
@@ -183,7 +193,11 @@ describe("NpmjsPluginRepository Tests", () => {
       globalThis.fetch = mock(() =>
         Promise.resolve(
           new Response(
-            JSON.stringify({ name: "unrelated", version: "1.0.0", keywords: ["something-else"] }),
+            JSON.stringify({
+              name: "unrelated",
+              version: "1.0.0",
+              keywords: ["something-else"],
+            }),
             { status: 200, headers: { "Content-Type": "application/json" } },
           ),
         ),
@@ -309,22 +323,26 @@ describe("NpmjsPluginRepository Tests", () => {
       });
 
       let capturedHeaders: Headers | undefined;
-      globalThis.fetch = mock((_url: string | URL | Request, init?: RequestInit) => {
-        capturedHeaders = init?.headers as Headers;
-        return Promise.resolve(
-          new Response(JSON.stringify(makeSearchResult([])), {
-            status: 200,
-            headers: { "Content-Type": "application/json" },
-          }),
-        );
-      }) as unknown as typeof fetch;
+      globalThis.fetch = mock(
+        (_url: string | URL | Request, init?: RequestInit) => {
+          capturedHeaders = init?.headers as Headers;
+          return Promise.resolve(
+            new Response(JSON.stringify(makeSearchResult([])), {
+              status: 200,
+              headers: { "Content-Type": "application/json" },
+            }),
+          );
+        },
+      ) as unknown as typeof fetch;
 
       for await (const _d of authedRepo.search({})) {
         // consume
       }
 
       expect(capturedHeaders).toBeDefined();
-      expect(capturedHeaders!.get("Authorization")).toEqual("Bearer my-secret-token");
+      expect(capturedHeaders!.get("Authorization")).toEqual(
+        "Bearer my-secret-token",
+      );
     });
 
     it("sends Basic auth when username and password are provided", async () => {
@@ -337,22 +355,26 @@ describe("NpmjsPluginRepository Tests", () => {
       });
 
       let capturedHeaders: Headers | undefined;
-      globalThis.fetch = mock((_url: string | URL | Request, init?: RequestInit) => {
-        capturedHeaders = init?.headers as Headers;
-        return Promise.resolve(
-          new Response(JSON.stringify(makeSearchResult([])), {
-            status: 200,
-            headers: { "Content-Type": "application/json" },
-          }),
-        );
-      }) as unknown as typeof fetch;
+      globalThis.fetch = mock(
+        (_url: string | URL | Request, init?: RequestInit) => {
+          capturedHeaders = init?.headers as Headers;
+          return Promise.resolve(
+            new Response(JSON.stringify(makeSearchResult([])), {
+              status: 200,
+              headers: { "Content-Type": "application/json" },
+            }),
+          );
+        },
+      ) as unknown as typeof fetch;
 
       for await (const _d of authedRepo.search({})) {
         // consume
       }
 
       expect(capturedHeaders).toBeDefined();
-      expect(capturedHeaders!.get("Authorization")).toEqual(`Basic ${btoa("user:pass")}`);
+      expect(capturedHeaders!.get("Authorization")).toEqual(
+        `Basic ${btoa("user:pass")}`,
+      );
     });
 
     it("throws when both authToken and username are provided", () => {

@@ -12,7 +12,10 @@ import { mkdtemp, rm } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import * as Runtime from "../../../src/shared/Runtime.ts";
-import { describeSharedModules, registerSharedModules } from "../../../src/shared/SharedModules.ts";
+import {
+  describeSharedModules,
+  registerSharedModules,
+} from "../../../src/shared/SharedModules.ts";
 import loadPlugin from "../../../src/plugin_manager/util/PluginLoader.ts";
 
 describe("PluginLoader Tests", () => {
@@ -24,7 +27,9 @@ describe("PluginLoader Tests", () => {
   });
 
   test("Rejects invalid modules", async () => {
-    const pluginLoadResult = await loadPlugin("../plugin_repository/UrlListPluginRepository.ts");
+    const pluginLoadResult = await loadPlugin(
+      "../plugin_repository/UrlListPluginRepository.ts",
+    );
 
     expect(pluginLoadResult.isValidPlugin).toBeFalse();
     expect(pluginLoadResult.error?.message).toEqual(
@@ -33,7 +38,9 @@ describe("PluginLoader Tests", () => {
   });
 
   test("Rejects invalid plugins", async () => {
-    let pluginLoadResult = await loadPlugin("../../../tests/fixtures/InvalidPlugin1.ts");
+    let pluginLoadResult = await loadPlugin(
+      "../../../tests/fixtures/InvalidPlugin1.ts",
+    );
 
     expect(pluginLoadResult.isValidPlugin).toBeFalse();
     expect(pluginLoadResult.error?.name).toEqual("Error");
@@ -41,7 +48,9 @@ describe("PluginLoader Tests", () => {
       "Plugin from ../../../tests/fixtures/InvalidPlugin1.ts does not provide an extensionDescriptors array",
     );
 
-    pluginLoadResult = await loadPlugin("../../../tests/fixtures/InvalidPlugin2.ts");
+    pluginLoadResult = await loadPlugin(
+      "../../../tests/fixtures/InvalidPlugin2.ts",
+    );
 
     expect(pluginLoadResult.isValidPlugin).toBeFalse();
     expect(pluginLoadResult.error?.name).toEqual("Error");
@@ -49,7 +58,9 @@ describe("PluginLoader Tests", () => {
       "Plugin from ../../../tests/fixtures/InvalidPlugin2.ts does not provide an extensionPoint string in one of the extensionDescriptors",
     );
 
-    pluginLoadResult = await loadPlugin("../../../tests/fixtures/InvalidPlugin3.ts");
+    pluginLoadResult = await loadPlugin(
+      "../../../tests/fixtures/InvalidPlugin3.ts",
+    );
 
     expect(pluginLoadResult.isValidPlugin).toBeFalse();
     expect(pluginLoadResult.error?.name).toEqual("Error");
@@ -57,7 +68,9 @@ describe("PluginLoader Tests", () => {
       "Plugin from ../../../tests/fixtures/InvalidPlugin3.ts does not provide a factory with a create function in one of the extensionDescriptors",
     );
 
-    pluginLoadResult = await loadPlugin("../../../tests/fixtures/InvalidPlugin4.ts");
+    pluginLoadResult = await loadPlugin(
+      "../../../tests/fixtures/InvalidPlugin4.ts",
+    );
 
     expect(pluginLoadResult.isValidPlugin).toBeFalse();
     expect(pluginLoadResult.error?.name).toEqual("Error");
@@ -65,7 +78,9 @@ describe("PluginLoader Tests", () => {
       "Plugin from ../../../tests/fixtures/InvalidPlugin4.ts does not provide a factory with a create function in one of the extensionDescriptors",
     );
 
-    pluginLoadResult = await loadPlugin("../../../tests/fixtures/InvalidPlugin5.ts");
+    pluginLoadResult = await loadPlugin(
+      "../../../tests/fixtures/InvalidPlugin5.ts",
+    );
 
     expect(pluginLoadResult.isValidPlugin).toBeFalse();
     expect(pluginLoadResult.error?.name).toEqual("Error");
@@ -75,7 +90,9 @@ describe("PluginLoader Tests", () => {
   });
 
   test("Returns valid plugin", async () => {
-    const pluginLoadResult = await loadPlugin("../../../tests/fixtures/ValidPlugin1.ts");
+    const pluginLoadResult = await loadPlugin(
+      "../../../tests/fixtures/ValidPlugin1.ts",
+    );
 
     expect(pluginLoadResult.isValidPlugin).toBeTrue();
     expect(pluginLoadResult.error).toBeUndefined();
@@ -105,7 +122,10 @@ describe("PluginLoader shared module Tests", () => {
     await rm(tempDir, { recursive: true, force: true });
   });
 
-  function pluginSource(specifier: string | undefined, sharedModules?: Record<string, string>) {
+  function pluginSource(
+    specifier: string | undefined,
+    sharedModules?: Record<string, string>,
+  ) {
     return `${specifier ? `import { SharedError } from "${specifier}";` : ""}
 export default {
   ${sharedModules ? `sharedModules: ${JSON.stringify(sharedModules)},` : ""}
@@ -132,7 +152,9 @@ export default {
         const body = files[new URL(req.url).pathname];
         return body === undefined
           ? new Response("not found", { status: 404 })
-          : new Response(body, { headers: { "content-type": "text/javascript" } });
+          : new Response(body, {
+              headers: { "content-type": "text/javascript" },
+            });
       },
     });
     try {
@@ -143,32 +165,45 @@ export default {
   }
 
   test("Fetched bundle with unregistered bare import is rejected before import", async () => {
-    await withServer({ "/p.js": pluginSource("pl-test-unregistered") }, async (base) => {
-      const result = await loadPlugin(`${base}/p.js`, path.join(tempDir, "cache1"), "repo");
+    await withServer(
+      { "/p.js": pluginSource("pl-test-unregistered") },
+      async (base) => {
+        const result = await loadPlugin(
+          `${base}/p.js`,
+          path.join(tempDir, "cache1"),
+          "repo",
+        );
 
-      expect(result.isValidPlugin).toBeFalse();
-      expect(result.error?.message).toEqual(
-        `Plugin from ${base}/p.js imports 'pl-test-unregistered' which is not provided by the host (register it with registerSharedModules)`,
-      );
-    });
+        expect(result.isValidPlugin).toBeFalse();
+        expect(result.error?.message).toEqual(
+          `Plugin from ${base}/p.js imports 'pl-test-unregistered' which is not provided by the host (register it with registerSharedModules)`,
+        );
+      },
+    );
   });
 
   test("Fetched bundle with registered bare import receives the host module", async () => {
     class SharedError extends Error {}
     const cache = path.join(tempDir, "cache2");
-    await withServer({ "/p.js": pluginSource("pl-test-registered") }, async (base) => {
-      const rejected = await loadPlugin(`${base}/p.js`, cache, "repo");
-      expect(rejected.isValidPlugin).toBeFalse();
+    await withServer(
+      { "/p.js": pluginSource("pl-test-registered") },
+      async (base) => {
+        const rejected = await loadPlugin(`${base}/p.js`, cache, "repo");
+        expect(rejected.isValidPlugin).toBeFalse();
 
-      registerSharedModules({ "pl-test-registered": { exports: { SharedError } } });
+        registerSharedModules({
+          "pl-test-registered": { exports: { SharedError } },
+        });
 
-      const result = await loadPlugin(`${base}/p.js`, cache, "repo");
+        const result = await loadPlugin(`${base}/p.js`, cache, "repo");
 
-      expect(result.error).toBeUndefined();
-      expect(result.isValidPlugin).toBeTrue();
-      const extension = await result.plugin!.extensionDescriptors[0]!.factory.create();
-      expect(extension instanceof SharedError).toBeTrue();
-    });
+        expect(result.error).toBeUndefined();
+        expect(result.isValidPlugin).toBeTrue();
+        const extension =
+          await result.plugin!.extensionDescriptors[0]!.factory.create();
+        expect(extension instanceof SharedError).toBeTrue();
+      },
+    );
   });
 
   test("Fetched bundle with only builtin, relative and url imports passes the preflight", async () => {
@@ -178,7 +213,11 @@ import bun from "bun";
 import "data:text/javascript,export default 1";
 ${pluginSource(undefined)}`;
     await withServer({ "/p.js": source }, async (base) => {
-      const result = await loadPlugin(`${base}/p.js`, path.join(tempDir, "cache3"), "repo");
+      const result = await loadPlugin(
+        `${base}/p.js`,
+        path.join(tempDir, "cache3"),
+        "repo",
+      );
 
       expect(result.error).toBeUndefined();
       expect(result.isValidPlugin).toBeTrue();
@@ -187,7 +226,11 @@ ${pluginSource(undefined)}`;
 
   test("Fetched bundle which cannot be scanned is rejected", async () => {
     await withServer({ "/p.js": "export default {{{" }, async (base) => {
-      const result = await loadPlugin(`${base}/p.js`, path.join(tempDir, "cache4"), "repo");
+      const result = await loadPlugin(
+        `${base}/p.js`,
+        path.join(tempDir, "cache4"),
+        "repo",
+      );
 
       expect(result.isValidPlugin).toBeFalse();
       expect(result.error).toBeDefined();
@@ -195,7 +238,10 @@ ${pluginSource(undefined)}`;
   });
 
   test("Local plugin with unregistered bare import is not preflighted", async () => {
-    const file = await writePlugin("local-bare.js", pluginSource("pl-test-local-unregistered"));
+    const file = await writePlugin(
+      "local-bare.js",
+      pluginSource("pl-test-local-unregistered"),
+    );
 
     const result = await loadPlugin(file);
 
@@ -204,16 +250,24 @@ ${pluginSource(undefined)}`;
   });
 
   test("sharedModules ranges are checked against the registered version", async () => {
-    registerSharedModules({ "pl-test-range": { version: "3.1.0", exports: {} } });
+    registerSharedModules({
+      "pl-test-range": { version: "3.1.0", exports: {} },
+    });
 
     const ok = await loadPlugin(
-      await writePlugin("range-ok.js", pluginSource(undefined, { "pl-test-range": "^3.0.0" })),
+      await writePlugin(
+        "range-ok.js",
+        pluginSource(undefined, { "pl-test-range": "^3.0.0" }),
+      ),
     );
     expect(ok.error).toBeUndefined();
     expect(ok.isValidPlugin).toBeTrue();
 
     const bad = await loadPlugin(
-      await writePlugin("range-bad.js", pluginSource(undefined, { "pl-test-range": "^4.0.0" })),
+      await writePlugin(
+        "range-bad.js",
+        pluginSource(undefined, { "pl-test-range": "^4.0.0" }),
+      ),
     );
     expect(bad.isValidPlugin).toBeFalse();
     expect(bad.plugin).toBeUndefined();
@@ -223,7 +277,9 @@ ${pluginSource(undefined)}`;
   });
 
   test("sharedModules ranges accept prerelease versions", async () => {
-    registerSharedModules({ "pl-test-pre": { version: "2.0.0-beta.1", exports: {} } });
+    registerSharedModules({
+      "pl-test-pre": { version: "2.0.0-beta.1", exports: {} },
+    });
 
     const result = await loadPlugin(
       await writePlugin(
@@ -250,7 +306,9 @@ ${pluginSource(undefined)}`;
   });
 
   test("sharedModules entry with an invalid range is rejected", async () => {
-    registerSharedModules({ "pl-test-invalid-range": { version: "1.0.0", exports: {} } });
+    registerSharedModules({
+      "pl-test-invalid-range": { version: "1.0.0", exports: {} },
+    });
     const file = await writePlugin(
       "range-invalid.js",
       pluginSource(undefined, { "pl-test-invalid-range": "not a range" }),
@@ -318,7 +376,9 @@ ${pluginSource(undefined)}`;
       const url = "file:///does/not/exist/plugin.js";
       const result = await loadPlugin(url);
       expect(result.isValidPlugin).toBeFalse();
-      expect(result.error?.message).toStartWith(`Failed to import plugin from ${url}: `);
+      expect(result.error?.message).toStartWith(
+        `Failed to import plugin from ${url}: `,
+      );
       expect(result.error?.cause).toBeDefined();
     });
   });
@@ -341,10 +401,14 @@ export default { extensionDescriptors: [{ extensionPoint: "foo", factory: { crea
 `;
   }
 
-  async function withServer<T>(body: string, fn: (url: string) => Promise<T>): Promise<T> {
+  async function withServer<T>(
+    body: string,
+    fn: (url: string) => Promise<T>,
+  ): Promise<T> {
     const server = Bun.serve({
       port: 0,
-      fetch: () => new Response(body, { headers: { "content-type": "text/javascript" } }),
+      fetch: () =>
+        new Response(body, { headers: { "content-type": "text/javascript" } }),
     });
     try {
       return await fn(`http://localhost:${server.port}/p.js`);
@@ -355,8 +419,13 @@ export default { extensionDescriptors: [{ extensionPoint: "foo", factory: { crea
 
   test("check sees the downloaded bundle before it is written, then the cached bundle", async () => {
     const body = source("plCheckPasses");
-    const calls: Array<{ text: string; cached: boolean; existed: boolean }> = [];
-    const check = async (data: Uint8Array, localPath: string, cached: boolean) => {
+    const calls: Array<{ text: string; cached: boolean; existed: boolean }> =
+      [];
+    const check = async (
+      data: Uint8Array,
+      localPath: string,
+      cached: boolean,
+    ) => {
       calls.push({
         text: new TextDecoder().decode(data),
         cached,
@@ -386,7 +455,9 @@ export default { extensionDescriptors: [{ extensionPoint: "foo", factory: { crea
       );
       expect(result.isValidPlugin).toBeFalse();
       expect(result.error?.message).toEqual("refused by check");
-      expect(await Bun.file(path.join(cache, "repo", "p.js")).exists()).toBeFalse();
+      expect(
+        await Bun.file(path.join(cache, "repo", "p.js")).exists(),
+      ).toBeFalse();
     });
     expect((globalThis as Record<string, unknown>)[marker]).toBeUndefined();
   });
@@ -394,10 +465,14 @@ export default { extensionDescriptors: [{ extensionPoint: "foo", factory: { crea
   test("a check refuses a local plugin path", async () => {
     const file = path.join(tempDir, "local.js");
     await Bun.write(file, source("plCheckLocal"));
-    const result = await loadPlugin(file, tempDir, "repo", fetch, () => Promise.resolve());
+    const result = await loadPlugin(file, tempDir, "repo", fetch, () =>
+      Promise.resolve(),
+    );
     expect(result.isValidPlugin).toBeFalse();
     expect(result.error?.name).toEqual("ProvenanceError");
-    expect((globalThis as Record<string, unknown>)["plCheckLocal"]).toBeUndefined();
+    expect(
+      (globalThis as Record<string, unknown>)["plCheckLocal"],
+    ).toBeUndefined();
   });
 
   test("without Bun a plugin with a check is refused before import", async () => {
@@ -405,11 +480,15 @@ export default { extensionDescriptors: [{ extensionPoint: "foo", factory: { crea
     try {
       const file = path.join(tempDir, "browser.js");
       await Bun.write(file, source("plCheckBrowser"));
-      const result = await loadPlugin(file, tempDir, "repo", fetch, () => Promise.resolve());
+      const result = await loadPlugin(file, tempDir, "repo", fetch, () =>
+        Promise.resolve(),
+      );
       expect(result.isValidPlugin).toBeFalse();
       expect(result.error?.name).toEqual("ProvenanceError");
       expect(result.error?.message).toContain("isn't supported in the browser");
-      expect((globalThis as Record<string, unknown>)["plCheckBrowser"]).toBeUndefined();
+      expect(
+        (globalThis as Record<string, unknown>)["plCheckBrowser"],
+      ).toBeUndefined();
     } finally {
       spy.mockRestore();
     }

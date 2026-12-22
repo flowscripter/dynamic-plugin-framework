@@ -10,14 +10,21 @@ async function open(page: Page): Promise<void> {
 function listInstalled(page: Page, token: string): Promise<string[]> {
   return page.evaluate(async (token) => {
     const names: string[] = [];
-    for await (const d of window.harness.httpPluginManager(token).listInstalled()) {
+    for await (const d of window.harness
+      .httpPluginManager(token)
+      .listInstalled()) {
       names.push(d.name);
     }
     return names.sort();
   }, token);
 }
 
-function install(page: Page, token: string, name: string, includeDependencies = false) {
+function install(
+  page: Page,
+  token: string,
+  name: string,
+  includeDependencies = false,
+) {
   return page.evaluate(
     async ([token, name, includeDependencies]) => {
       const manager = window.harness.httpPluginManager(token);
@@ -51,7 +58,8 @@ function uninstall(page: Page, token: string, name: string) {
 
 function sayHelloInstalled(page: Page, token: string): Promise<string[]> {
   return page.evaluate(
-    (token) => window.harness.sayHelloAll(window.harness.httpPluginManager(token)),
+    (token) =>
+      window.harness.sayHelloAll(window.harness.httpPluginManager(token)),
     token,
   );
 }
@@ -77,7 +85,11 @@ test("an installed plugin survives a reload, imported from its original URL", as
   expect(await listInstalled(page, token)).toEqual(["plugin-1"]);
   expect(await sayHelloInstalled(page, token)).toEqual(["hello"]);
   expect(requests).toContain(`${baseURL}/plugins/plugin1.js`);
-  expect(requests.filter((url) => url.startsWith("blob:") || url.startsWith("data:"))).toEqual([]);
+  expect(
+    requests.filter(
+      (url) => url.startsWith("blob:") || url.startsWith("data:"),
+    ),
+  ).toEqual([]);
 
   await uninstall(page, token, "plugin-1");
   await page.reload();
@@ -86,11 +98,15 @@ test("an installed plugin survives a reload, imported from its original URL", as
   expect(await sayHelloInstalled(page, token)).toEqual([]);
 });
 
-test("installs dependencies and refuses to uninstall a dependency first", async ({ page }) => {
+test("installs dependencies and refuses to uninstall a dependency first", async ({
+  page,
+}) => {
   await install(page, token, "plugin-2", true);
   expect(await listInstalled(page, token)).toEqual(["plugin-1", "plugin-2"]);
 
-  await expect(uninstall(page, token, "plugin-1")).rejects.toThrow("depends on it");
+  await expect(uninstall(page, token, "plugin-1")).rejects.toThrow(
+    "depends on it",
+  );
 
   await uninstall(page, token, "plugin-2");
   await uninstall(page, token, "plugin-1");

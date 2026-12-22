@@ -38,7 +38,12 @@ export default class HttpPluginManager extends BaseMarketplacePluginManager<
       }
       source = this.remotes[0]!;
     }
-    await this.installOne(descriptor, source, this.local, options?.includeDependencies ?? false);
+    await this.installOne(
+      descriptor,
+      source,
+      this.local,
+      options?.includeDependencies ?? false,
+    );
   }
 
   private async installOne(
@@ -56,7 +61,10 @@ export default class HttpPluginManager extends BaseMarketplacePluginManager<
           const installedId = installed.scope
             ? `${installed.scope}/${installed.name}`
             : installed.name;
-          if (installedId === depId && semver.satisfies(installed.version, dep.versionRange)) {
+          if (
+            installedId === depId &&
+            semver.satisfies(installed.version, dep.versionRange)
+          ) {
             satisfied = true;
             break;
           }
@@ -65,14 +73,21 @@ export default class HttpPluginManager extends BaseMarketplacePluginManager<
 
         let found: Readonly<VersionedPluginDescriptor> | undefined;
         for await (const remote of source.getPlugins()) {
-          const remoteId = remote.scope ? `${remote.scope}/${remote.name}` : remote.name;
-          if (remoteId === depId && semver.satisfies(remote.version, dep.versionRange)) {
+          const remoteId = remote.scope
+            ? `${remote.scope}/${remote.name}`
+            : remote.name;
+          if (
+            remoteId === depId &&
+            semver.satisfies(remote.version, dep.versionRange)
+          ) {
             found = remote;
             break;
           }
         }
         if (!found) {
-          throw new Error(`Dependency ${depId}@${dep.versionRange} not found in source repository`);
+          throw new Error(
+            `Dependency ${depId}@${dep.versionRange} not found in source repository`,
+          );
         }
         await this.installOne(found, source, target, includeDependencies);
       }
@@ -85,12 +100,15 @@ export default class HttpPluginManager extends BaseMarketplacePluginManager<
     const fetchInterface = this.fetchInterface;
     const bundlePath = await target.storeBundle(
       descriptor,
-      fetchInterface ? (input, init) => fetchInterface.fetch(input, init) : (input) => fetch(input),
+      fetchInterface
+        ? (input, init) => fetchInterface.fetch(input, init)
+        : (input) => fetch(input),
     );
 
-    const pluginDataObj: Record<string, string> | undefined = descriptor.pluginData
-      ? Object.fromEntries(descriptor.pluginData)
-      : undefined;
+    const pluginDataObj: Record<string, string> | undefined =
+      descriptor.pluginData
+        ? Object.fromEntries(descriptor.pluginData)
+        : undefined;
 
     manifest.push({
       pluginId: descriptor.pluginId,
@@ -122,11 +140,15 @@ export default class HttpPluginManager extends BaseMarketplacePluginManager<
     for (const other of manifest) {
       if (other.pluginId === pluginId) continue;
       if (!other.dependencies) continue;
-      const nameToMatch = entry.scope ? `${entry.scope}/${entry.name}` : entry.name;
+      const nameToMatch = entry.scope
+        ? `${entry.scope}/${entry.name}`
+        : entry.name;
       for (const dep of other.dependencies) {
         const depId = dep.scope ? `${dep.scope}/${dep.name}` : dep.name;
         if (depId === nameToMatch) {
-          throw new Error(`Cannot uninstall ${pluginId}: plugin ${other.pluginId} depends on it`);
+          throw new Error(
+            `Cannot uninstall ${pluginId}: plugin ${other.pluginId} depends on it`,
+          );
         }
       }
     }

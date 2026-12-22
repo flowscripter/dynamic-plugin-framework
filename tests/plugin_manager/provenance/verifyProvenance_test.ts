@@ -1,4 +1,12 @@
-import { afterEach, beforeAll, beforeEach, describe, expect, mock, test } from "bun:test";
+import {
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  mock,
+  test,
+} from "bun:test";
 import { mkdtemp, rm } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
@@ -18,7 +26,10 @@ const WORKFLOW = ".github/workflows/release.yml";
 let artifact: Uint8Array;
 let bundle: Record<string, unknown>;
 
-function expectRefused(fn: () => unknown, reason: ProvenanceError["reason"]): ProvenanceError {
+function expectRefused(
+  fn: () => unknown,
+  reason: ProvenanceError["reason"],
+): ProvenanceError {
   let caught: unknown;
   try {
     fn();
@@ -51,7 +62,10 @@ describe("verifyBundle", () => {
 
   test("accepts a valid bundle from an allowed repository", () => {
     const identity = verifyBundle(bundle, digestArtifact(artifact), {
-      allowedIdentities: [{ repository: "other/repo" }, { repository: REPOSITORY }],
+      allowedIdentities: [
+        { repository: "other/repo" },
+        { repository: REPOSITORY },
+      ],
     });
     expect(identity).toEqual({ repository: REPOSITORY });
   });
@@ -76,11 +90,15 @@ describe("verifyBundle", () => {
     const err = expectRefused(
       () =>
         verifyBundle(bundle, digestArtifact(artifact), {
-          allowedIdentities: [{ repository: REPOSITORY, workflow: ".github/workflows/other.yml" }],
+          allowedIdentities: [
+            { repository: REPOSITORY, workflow: ".github/workflows/other.yml" },
+          ],
         }),
       "identity-not-allowed",
     );
-    expect(err.message).toContain(`https://github.com/${REPOSITORY}/${WORKFLOW}@`);
+    expect(err.message).toContain(
+      `https://github.com/${REPOSITORY}/${WORKFLOW}@`,
+    );
   });
 
   test("refuses a repository that isn't allowed", () => {
@@ -122,10 +140,16 @@ describe("verifyBundle", () => {
   });
 
   test("refuses a bundle with a tampered payload", () => {
-    const tampered = structuredClone(bundle) as { dsseEnvelope: { payload: string } };
-    const statement = JSON.parse(Buffer.from(tampered.dsseEnvelope.payload, "base64").toString());
+    const tampered = structuredClone(bundle) as {
+      dsseEnvelope: { payload: string };
+    };
+    const statement = JSON.parse(
+      Buffer.from(tampered.dsseEnvelope.payload, "base64").toString(),
+    );
     statement.subject[0].name = "pkg:npm/other@1.0.0";
-    tampered.dsseEnvelope.payload = Buffer.from(JSON.stringify(statement)).toString("base64");
+    tampered.dsseEnvelope.payload = Buffer.from(
+      JSON.stringify(statement),
+    ).toString("base64");
     expectRefused(
       () =>
         verifyBundle(tampered, digestArtifact(artifact), {
@@ -136,7 +160,9 @@ describe("verifyBundle", () => {
   });
 
   test("refuses a bundle signed under a trust root the policy doesn't include", () => {
-    const root = structuredClone(bundledTrustedRoot) as { certificateAuthorities: unknown[] };
+    const root = structuredClone(bundledTrustedRoot) as {
+      certificateAuthorities: unknown[];
+    };
     root.certificateAuthorities = [];
     expectRefused(
       () =>
@@ -200,11 +226,17 @@ console.log(JSON.stringify(identity));
     expect(build.exitCode).toEqual(0);
 
     const run = Bun.spawnSync(
-      [binary, path.join(FIXTURES, "sigstore-5.0.3.tgz"), path.join(FIXTURES, "bundle.slsa.json")],
+      [
+        binary,
+        path.join(FIXTURES, "sigstore-5.0.3.tgz"),
+        path.join(FIXTURES, "bundle.slsa.json"),
+      ],
       { stderr: "pipe", cwd: tmpDir },
     );
     expect(run.stderr.toString()).toEqual("");
     expect(run.exitCode).toEqual(0);
-    expect(JSON.parse(run.stdout.toString())).toEqual({ repository: REPOSITORY });
+    expect(JSON.parse(run.stdout.toString())).toEqual({
+      repository: REPOSITORY,
+    });
   }, 60_000);
 });

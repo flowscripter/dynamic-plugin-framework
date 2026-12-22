@@ -36,7 +36,9 @@ let bundledVerifier: Verifier | undefined;
 
 function getVerifier(trustedRoot: unknown): Verifier {
   if (trustedRoot === undefined) {
-    bundledVerifier ??= new Verifier(toTrustMaterial(TrustedRoot.fromJSON(bundledTrustedRoot)));
+    bundledVerifier ??= new Verifier(
+      toTrustMaterial(TrustedRoot.fromJSON(bundledTrustedRoot)),
+    );
     return bundledVerifier;
   }
   if (typeof trustedRoot !== "object" || trustedRoot === null) {
@@ -53,12 +55,17 @@ function getVerifier(trustedRoot: unknown): Verifier {
   return verifier;
 }
 
-function certificateExtension(cert: X509Certificate, oid: string): string | undefined {
+function certificateExtension(
+  cert: X509Certificate,
+  oid: string,
+): string | undefined {
   const ext = cert.extension(oid);
   if (ext === undefined) {
     return undefined;
   }
-  return ASN1Obj.parseBuffer(Buffer.from(ext.valueObj.value)).value.toString("utf8");
+  return ASN1Obj.parseBuffer(Buffer.from(ext.valueObj.value)).value.toString(
+    "utf8",
+  );
 }
 
 function subjectDigests(payload: Buffer): Array<Record<string, string>> {
@@ -66,26 +73,43 @@ function subjectDigests(payload: Buffer): Array<Record<string, string>> {
   try {
     statement = JSON.parse(payload.toString("utf8"));
   } catch (err) {
-    throw new ProvenanceError("signature-failure", "Attestation payload is not JSON", {
-      cause: err,
-    });
+    throw new ProvenanceError(
+      "signature-failure",
+      "Attestation payload is not JSON",
+      {
+        cause: err,
+      },
+    );
   }
   const subjects = (statement as { subject?: unknown }).subject;
   if (!Array.isArray(subjects)) {
-    throw new ProvenanceError("signature-failure", "Attestation payload has no subject");
+    throw new ProvenanceError(
+      "signature-failure",
+      "Attestation payload has no subject",
+    );
   }
-  return subjects.map((s) => ((s as { digest?: Record<string, string> }).digest ?? {}) as never);
-}
-
-function digestMatches(subjects: Array<Record<string, string>>, digest: ArtifactDigest): boolean {
-  return subjects.some(
-    (s) =>
-      (digest.sha256 !== undefined && s["sha256"]?.toLowerCase() === digest.sha256) ||
-      (digest.sha512 !== undefined && s["sha512"]?.toLowerCase() === digest.sha512),
+  return subjects.map(
+    (s) => ((s as { digest?: Record<string, string> }).digest ?? {}) as never,
   );
 }
 
-function workflowPath(buildConfigUri: string, repository: string): string | undefined {
+function digestMatches(
+  subjects: Array<Record<string, string>>,
+  digest: ArtifactDigest,
+): boolean {
+  return subjects.some(
+    (s) =>
+      (digest.sha256 !== undefined &&
+        s["sha256"]?.toLowerCase() === digest.sha256) ||
+      (digest.sha512 !== undefined &&
+        s["sha512"]?.toLowerCase() === digest.sha512),
+  );
+}
+
+function workflowPath(
+  buildConfigUri: string,
+  repository: string,
+): string | undefined {
   const prefix = `https://github.com/${repository}/`;
   if (!buildConfigUri.toLowerCase().startsWith(prefix.toLowerCase())) {
     return undefined;
@@ -100,11 +124,15 @@ function matchIdentity(
   allowed: AllowedIdentity[],
 ): { identity: AllowedIdentity | undefined; description: string } {
   const issuer = certificateExtension(cert, OID_ISSUER_V2);
-  const sourceRepositoryUri = certificateExtension(cert, OID_SOURCE_REPOSITORY_URI) ?? "";
+  const sourceRepositoryUri =
+    certificateExtension(cert, OID_SOURCE_REPOSITORY_URI) ?? "";
   const buildConfigUri = certificateExtension(cert, OID_BUILD_CONFIG_URI) ?? "";
   const description = `repository ${sourceRepositoryUri || "unknown"}, workflow ${buildConfigUri || "unknown"}`;
   if (issuer !== GITHUB_ACTIONS_ISSUER) {
-    return { identity: undefined, description: `issuer ${issuer ?? "unknown"}, ${description}` };
+    return {
+      identity: undefined,
+      description: `issuer ${issuer ?? "unknown"}, ${description}`,
+    };
   }
   const identity = allowed.find((candidate) => {
     if (
@@ -116,7 +144,9 @@ function matchIdentity(
     if (candidate.workflow === undefined) {
       return true;
     }
-    return workflowPath(buildConfigUri, candidate.repository) === candidate.workflow;
+    return (
+      workflowPath(buildConfigUri, candidate.repository) === candidate.workflow
+    );
   });
   return { identity, description };
 }
@@ -146,9 +176,13 @@ export function verifyBundle(
   try {
     parsed = bundleFromJSON(bundle);
   } catch (err) {
-    throw new ProvenanceError("signature-failure", "Attestation is not a valid Sigstore bundle", {
-      cause: err,
-    });
+    throw new ProvenanceError(
+      "signature-failure",
+      "Attestation is not a valid Sigstore bundle",
+      {
+        cause: err,
+      },
+    );
   }
   if (!isBundleWithDsseEnvelope(parsed)) {
     throw new ProvenanceError(
@@ -164,12 +198,18 @@ export function verifyBundle(
       throw err;
     }
     const message = err instanceof Error ? err.message : String(err);
-    throw new ProvenanceError("signature-failure", `Attestation does not verify: ${message}`, {
-      cause: err,
-    });
+    throw new ProvenanceError(
+      "signature-failure",
+      `Attestation does not verify: ${message}`,
+      {
+        cause: err,
+      },
+    );
   }
 
-  if (!digestMatches(subjectDigests(parsed.content.dsseEnvelope.payload), digest)) {
+  if (
+    !digestMatches(subjectDigests(parsed.content.dsseEnvelope.payload), digest)
+  ) {
     throw new ProvenanceError(
       "digest-mismatch",
       "Artifact digest does not match the subject digest of the attestation",
@@ -184,7 +224,10 @@ export function verifyBundle(
         ? material.x509CertificateChain.certificates[0]?.rawBytes
         : undefined;
   if (rawCert === undefined) {
-    throw new ProvenanceError("identity-not-allowed", "Attestation has no signing certificate");
+    throw new ProvenanceError(
+      "identity-not-allowed",
+      "Attestation has no signing certificate",
+    );
   }
   const { identity, description } = matchIdentity(
     X509Certificate.parse(Buffer.from(rawCert)),

@@ -78,7 +78,10 @@ import {
   NpmPluginRepository,
   NpmPluginManager,
 } from "@flowscripter/dynamic-plugin-framework";
-import type { ExtensionInfo, PluginManager } from "@flowscripter/dynamic-plugin-framework";
+import type {
+  ExtensionInfo,
+  PluginManager,
+} from "@flowscripter/dynamic-plugin-framework";
 ```
 
 ## Shared Modules
@@ -108,7 +111,10 @@ import * as ioApi from "@flowscripter/pluggable-io-framework-api";
 import pkg from "@flowscripter/pluggable-io-framework-api/package.json" with { type: "json" };
 
 registerSharedModules({
-  "@flowscripter/pluggable-io-framework-api": { version: pkg.version, exports: ioApi },
+  "@flowscripter/pluggable-io-framework-api": {
+    version: pkg.version,
+    exports: ioApi,
+  },
 });
 ```
 
@@ -256,7 +262,10 @@ const remote = new HttpManifestPluginRepository({
   name: "plugins",
   cacheFolder: "unused-in-a-browser",
 });
-const manager = new HttpPluginManager([remote], new IndexedDbPluginRepository());
+const manager = new HttpPluginManager(
+  [remote],
+  new IndexedDbPluginRepository(),
+);
 
 for await (const descriptor of manager.search({ text: "my-plugin" })) {
   await manager.install(descriptor, { includeDependencies: true });

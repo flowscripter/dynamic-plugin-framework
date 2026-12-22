@@ -18,7 +18,9 @@ export default class UrlPluginSource {
    * @param cacheFolder Directory used to cache downloaded plugin bundles.
    *   Defaults to `~/.flowscripter/plugin`.
    */
-  public constructor(cacheFolder: string = path.join(os.homedir(), ".flowscripter", "plugin")) {
+  public constructor(
+    cacheFolder: string = path.join(os.homedir(), ".flowscripter", "plugin"),
+  ) {
     this.cacheFolder = cacheFolder;
   }
 
@@ -34,13 +36,21 @@ export default class UrlPluginSource {
     let plugin = this.pluginsByUrl.get(url);
 
     if (!plugin) {
-      const pluginLoadResult = await loadPlugin(url.toString(), this.cacheFolder);
-      if (pluginLoadResult.isValidPlugin && pluginLoadResult.plugin !== undefined) {
+      const pluginLoadResult = await loadPlugin(
+        url.toString(),
+        this.cacheFolder,
+      );
+      if (
+        pluginLoadResult.isValidPlugin &&
+        pluginLoadResult.plugin !== undefined
+      ) {
         plugin = pluginLoadResult.plugin;
         this.pluginsByUrl.set(url, plugin);
       }
       if (pluginLoadResult.error) {
-        throw new Error(`Failed to load plugin from ${url}: ${pluginLoadResult.error.message}`);
+        throw new Error(
+          `Failed to load plugin from ${url}: ${pluginLoadResult.error.message}`,
+        );
       }
     }
     return Promise.resolve(this.pluginsByUrl.get(url));

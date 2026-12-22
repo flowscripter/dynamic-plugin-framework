@@ -6,13 +6,22 @@ test.beforeEach(async ({ page }) => {
   await page.waitForSelector("body[data-ready]", { state: "attached" });
 });
 
-test("loads, registers and instantiates through UrlListPluginRepository", async ({ page }) => {
+test("loads, registers and instantiates through UrlListPluginRepository", async ({
+  page,
+}) => {
   const greetings = await page.evaluate(async () => {
-    const { DefaultPluginManager, UrlListPluginRepository, sayHelloAll } = window.harness;
+    const { DefaultPluginManager, UrlListPluginRepository, sayHelloAll } =
+      window.harness;
     const repository = new UrlListPluginRepository(
       new Set([
-        { url: `${location.origin}/plugins/plugin1.js`, extensionPoints: ["foo"] },
-        { url: `${location.origin}/plugins/plugin2.js`, extensionPoints: ["foo"] },
+        {
+          url: `${location.origin}/plugins/plugin1.js`,
+          extensionPoints: ["foo"],
+        },
+        {
+          url: `${location.origin}/plugins/plugin2.js`,
+          extensionPoints: ["foo"],
+        },
       ]),
     );
     return sayHelloAll(new DefaultPluginManager([repository]));
@@ -20,10 +29,15 @@ test("loads, registers and instantiates through UrlListPluginRepository", async 
   expect(greetings).toEqual(["hello", "hello again"]);
 });
 
-test("loads, registers and instantiates through HttpManifestPluginRepository", async ({ page }) => {
+test("loads, registers and instantiates through HttpManifestPluginRepository", async ({
+  page,
+}) => {
   const greetings = await page.evaluate(async () => {
-    const { DefaultPluginManager, manifestRepository, sayHelloAll } = window.harness;
-    return sayHelloAll(new DefaultPluginManager([manifestRepository("default-manager")]));
+    const { DefaultPluginManager, manifestRepository, sayHelloAll } =
+      window.harness;
+    return sayHelloAll(
+      new DefaultPluginManager([manifestRepository("default-manager")]),
+    );
   });
   expect(greetings).toEqual(["hello", "hello", "hello again"]);
 });

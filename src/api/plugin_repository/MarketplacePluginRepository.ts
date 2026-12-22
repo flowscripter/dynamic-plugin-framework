@@ -39,5 +39,7 @@ export default interface MarketplacePluginRepository extends VersionedPluginRepo
    *
    * @return an async iterable of matching {@link VersionedPluginDescriptor} instances.
    */
-  search(query: Readonly<SearchQuery>): AsyncIterable<Readonly<VersionedPluginDescriptor>>;
+  search(
+    query: Readonly<SearchQuery>,
+  ): AsyncIterable<Readonly<VersionedPluginDescriptor>>;
 }

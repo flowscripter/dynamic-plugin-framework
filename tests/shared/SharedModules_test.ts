@@ -37,7 +37,9 @@ describe("SharedModules Tests", () => {
   test("Registering a different exports object for a specifier throws", () => {
     registerSharedModules({ "sm-test-conflict": { exports: { a: 1 } } });
 
-    expect(() => registerSharedModules({ "sm-test-conflict": { exports: { a: 2 } } })).toThrow(
+    expect(() =>
+      registerSharedModules({ "sm-test-conflict": { exports: { a: 2 } } }),
+    ).toThrow(
       "Shared module 'sm-test-conflict' is already registered with a different exports object",
     );
   });
@@ -47,9 +49,13 @@ describe("SharedModules Tests", () => {
 
     expect(isSharedModuleRegistered("sm-test-sub/extra")).toBeFalse();
 
-    registerSharedModules({ "sm-test-sub/extra": { exports: { extra: true } } });
+    registerSharedModules({
+      "sm-test-sub/extra": { exports: { extra: true } },
+    });
 
-    expect(((await import(subSpecifier)) as { extra: boolean }).extra).toBeTrue();
+    expect(
+      ((await import(subSpecifier)) as { extra: boolean }).extra,
+    ).toBeTrue();
   });
 
   test("describeSharedModules declares versions without registering a module", () => {
@@ -72,7 +78,9 @@ describe("SharedModules Tests", () => {
     });
 
     test("registerSharedModules throws", () => {
-      expect(() => registerSharedModules({ "sm-test-nobun": { exports: {} } })).toThrow(
+      expect(() =>
+        registerSharedModules({ "sm-test-nobun": { exports: {} } }),
+      ).toThrow(
         "registerSharedModules requires Bun; in a browser use an import map",
       );
     });

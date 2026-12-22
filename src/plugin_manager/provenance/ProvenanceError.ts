@@ -16,7 +16,11 @@ export type ProvenanceErrorReason =
 export default class ProvenanceError extends Error {
   public readonly reason: ProvenanceErrorReason;
 
-  public constructor(reason: ProvenanceErrorReason, message: string, options?: ErrorOptions) {
+  public constructor(
+    reason: ProvenanceErrorReason,
+    message: string,
+    options?: ErrorOptions,
+  ) {
     super(message, options);
     this.name = "ProvenanceError";
     this.reason = reason;
