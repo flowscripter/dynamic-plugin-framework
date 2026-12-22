@@ -41,8 +41,7 @@ describe("UrlPluginSource Tests", () => {
 
     let count = 0;
     for await (const extensionEntry of pluginRepository.scanForExtensions(EXTENSION_POINT_2)) {
-      // this should not be called
-      expect(extensionEntry.pluginId, "not good");
+      throw new Error(`unexpected extension entry ${extensionEntry.pluginId}`);
       count += 1;
     }
     expect(count).toEqual(0);

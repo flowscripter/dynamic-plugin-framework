@@ -123,7 +123,7 @@ describe("HttpPluginManager", () => {
         new MockLocal() as unknown as LocalFolderPluginRepository,
       );
 
-      expect(manager.install(makeDescriptor("plugin-a"))).rejects.toThrow(
+      await expect(manager.install(makeDescriptor("plugin-a"))).rejects.toThrow(
         "not found in any configured remote repository",
       );
     });
