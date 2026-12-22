@@ -8,6 +8,8 @@ import type PluginManager from "../api/plugin_manager/PluginManager.ts";
 import type VersionedPluginDescriptor from "../api/plugin_repository/VersionedPluginDescriptor.ts";
 import type SpawnCapable from "../api/spawn/SpawnCapable.ts";
 import type SpawnInterface from "../api/spawn/SpawnInterface.ts";
+import type ProvenancePolicy from "./provenance/ProvenancePolicy.ts";
+import ProvenanceError from "./provenance/ProvenanceError.ts";
 
 /**
  * On Windows, batch-file shims (e.g. `npm.cmd`, `bun.cmd`) cannot be launched directly via
@@ -68,6 +70,7 @@ export default class NpmPluginManager
   private resolvedInstallCommand: string | undefined;
   private readonly installTimeoutMs: number;
   private spawn: SpawnInterface | undefined;
+  private readonly provenancePolicy: ProvenancePolicy | undefined;
 
   /**
    * @param remotes marketplace repositories used for search and as install sources.
@@ -82,6 +85,13 @@ export default class NpmPluginManager
    * {@link BaseMarketplacePluginManager}.
    * @param options.installTimeoutMs optional timeout applied to each install/uninstall command
    * spawn; defaults to {@link DEFAULT_INSTALL_TIMEOUT_MS}.
+   * @param options.provenancePolicy optional {@link ProvenancePolicy}. With a policy set,
+   * {@link install} first verifies the npm provenance attestation of the exact version against
+   * the version's `dist.integrity` and the policy, and refuses with a {@link ProvenanceError}
+   * before running the install command if it doesn't verify. After the install the integrity the
+   * package manager recorded must equal the verified one, which is then recorded beside
+   * `node_modules`. The policy is also set on `local`, which then only loads plugins whose
+   * installed integrity equals the recorded one. With no policy nothing is verified.
    */
   public constructor(
     remotes: NpmjsPluginRepository[],
@@ -90,11 +100,21 @@ export default class NpmPluginManager
       installCommand,
       pluginManager,
       installTimeoutMs,
-    }: { installCommand?: string; pluginManager?: PluginManager; installTimeoutMs?: number } = {},
+      provenancePolicy,
+    }: {
+      installCommand?: string;
+      pluginManager?: PluginManager;
+      installTimeoutMs?: number;
+      provenancePolicy?: ProvenancePolicy;
+    } = {},
   ) {
     super(remotes, local, pluginManager);
     this.configuredInstallCommand = installCommand;
     this.installTimeoutMs = installTimeoutMs ?? DEFAULT_INSTALL_TIMEOUT_MS;
+    this.provenancePolicy = provenancePolicy;
+    if (provenancePolicy !== undefined) {
+      local.setProvenancePolicy(provenancePolicy);
+    }
   }
 
   /**
@@ -270,13 +290,14 @@ export default class NpmPluginManager
       }
     }
 
+    const verified = await this.verifyProvenance(descriptor, source);
+
     const cwd = path.dirname(target.nodeModulesPath);
     await mkdir(cwd, { recursive: true });
     await this.ensurePackageJson(cwd);
+    const version = verified?.version ?? descriptor.version;
     const installArg =
-      descriptor.version && descriptor.version !== "latest"
-        ? `${descriptor.pluginId}@${descriptor.version}`
-        : descriptor.pluginId;
+      version && version !== "latest" ? `${descriptor.pluginId}@${version}` : descriptor.pluginId;
     // Pin the install to the registry of the marketplace the plugin was resolved from, so the
     // package manager cannot fall back to a different registry from ambient configuration.
     const cmdParts = [
@@ -285,7 +306,57 @@ export default class NpmPluginManager
       `--registry=${source.url}`,
     ];
     await this.runCommand(cmdParts, cwd);
+    if (verified !== undefined) {
+      const installed = await target.getInstalledIntegrity(descriptor.pluginId);
+      if (installed !== verified.integrity) {
+        await this.runCommand([...this.getRemoveCommand().split(" "), descriptor.pluginId], cwd);
+        throw new ProvenanceError(
+          "digest-mismatch",
+          `Plugin ${descriptor.pluginId}@${verified.version} refused: installed integrity ${installed ?? "unknown"} does not match the verified integrity ${verified.integrity}`,
+        );
+      }
+    }
     await this.validatePluginBundled(descriptor.pluginId, target.nodeModulesPath, cwd);
+    if (verified !== undefined) {
+      await target.recordVerifiedIntegrity(
+        descriptor.pluginId,
+        verified.version,
+        verified.integrity,
+      );
+    }
+  }
+
+  /**
+   * With a provenance policy set, verifies the npm provenance attestation of the version to be
+   * installed and returns its exact version and integrity. Returns `undefined` with no policy.
+   */
+  private async verifyProvenance(
+    descriptor: Readonly<VersionedPluginDescriptor>,
+    source: NpmjsPluginRepository,
+  ): Promise<{ version: string; integrity: string } | undefined> {
+    const policy = this.provenancePolicy;
+    if (policy === undefined) return undefined;
+    const label = `Plugin ${descriptor.pluginId}@${descriptor.version || "latest"}`;
+    try {
+      const { verifyBundle } = await import("./provenance/verifyProvenance.ts");
+      const provenance = await source.getProvenance(
+        descriptor.pluginId,
+        descriptor.version || undefined,
+      );
+      verifyBundle(provenance.attestation, { sha512: provenance.sha512 }, policy);
+      return { version: provenance.version, integrity: provenance.integrity };
+    } catch (err) {
+      const reason = err instanceof ProvenanceError ? err.reason : "signature-failure";
+      const message = err instanceof Error ? err.message : String(err);
+      throw new ProvenanceError(reason, `${label} refused: ${message}`, { cause: err });
+    }
+  }
+
+  private getRemoveCommand(): string {
+    const installCommand = this.getInstallCommand();
+    if (installCommand.startsWith("bun")) return "bun remove";
+    if (installCommand.startsWith("npm")) return "npm uninstall";
+    return installCommand.replace(/add|install/, "remove");
   }
 
   private async validatePluginBundled(
@@ -309,15 +380,7 @@ export default class NpmPluginManager
     }
 
     // No bundled entry found — uninstall and surface a clear error.
-    let removeCmd: string;
-    if (this.getInstallCommand().startsWith("bun")) {
-      removeCmd = "bun remove";
-    } else if (this.getInstallCommand().startsWith("npm")) {
-      removeCmd = "npm uninstall";
-    } else {
-      removeCmd = this.getInstallCommand().replace(/add|install/, "remove");
-    }
-    await this.runCommand([...removeCmd.split(" "), pluginId], cwd);
+    await this.runCommand([...this.getRemoveCommand().split(" "), pluginId], cwd);
     throw new Error(
       `Plugin ${pluginId} does not ship a pre-built bundle (no "default" export entry found). Only bundled plugins are supported.`,
     );
@@ -340,16 +403,9 @@ export default class NpmPluginManager
     const cwd = path.dirname(this.local.nodeModulesPath);
     await mkdir(cwd, { recursive: true });
     await this.ensurePackageJson(cwd);
-    let removeCmd: string;
-    if (installCommand.startsWith("bun")) {
-      removeCmd = "bun remove";
-    } else if (installCommand.startsWith("npm")) {
-      removeCmd = "npm uninstall";
-    } else {
-      removeCmd = installCommand.replace(/add|install/, "remove");
-    }
-    const cmdParts = [...removeCmd.split(" "), pluginId];
+    const cmdParts = [...this.getRemoveCommand().split(" "), pluginId];
     await this.runCommand(cmdParts, cwd);
+    await this.local.forgetVerifiedIntegrity(pluginId);
 
     if (installCommand.startsWith("bun")) {
       // bun does not prune node_modules of packages orphaned by removal, leaving stale

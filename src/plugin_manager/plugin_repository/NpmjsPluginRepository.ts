@@ -6,6 +6,34 @@ import type SearchQuery from "../../api/plugin_repository/SearchQuery.ts";
 import type FetchCapable from "../../api/fetch/FetchCapable.ts";
 import type FetchInterface from "../../api/fetch/FetchInterface.ts";
 import defaultFetch from "../../api/fetch/defaultFetch.ts";
+import ProvenanceError from "../provenance/ProvenanceError.ts";
+
+const SLSA_PROVENANCE_V1 = "https://slsa.dev/provenance/v1";
+
+/**
+ * What {@link NpmjsPluginRepository.getProvenance} returns for a package version.
+ */
+export interface NpmProvenance {
+  /**
+   * The exact version the provenance is for.
+   */
+  version: string;
+
+  /**
+   * The version's `dist.integrity`, e.g. `sha512-<base64>`.
+   */
+  integrity: string;
+
+  /**
+   * The sha512 of the package tarball as lowercase hex, decoded from {@link NpmProvenance.integrity}.
+   */
+  sha512: string;
+
+  /**
+   * The parsed Sigstore bundle of the version's SLSA provenance attestation.
+   */
+  attestation: unknown;
+}
 
 export interface NpmSearchQuery extends SearchQuery {
   readonly keywords?: string[];
@@ -141,6 +169,88 @@ export default class NpmjsPluginRepository implements MarketplacePluginRepositor
       return undefined;
     }
     return (await response.json()) as Record<string, unknown>;
+  }
+
+  /**
+   * Fetches the `dist.integrity` and the npm SLSA provenance attestation of a package version.
+   *
+   * The attestation is read from the registry's `/-/npm/v1/attestations/<name>@<version>`
+   * endpoint. Nothing is verified here; see `verifyBundle`.
+   *
+   * @param name the package name.
+   * @param version the version, or `latest` if omitted.
+   * @throws ProvenanceError if the version, its sha512 integrity or its provenance attestation
+   * can't be found or fetched.
+   */
+  public async getProvenance(name: string, version?: string): Promise<NpmProvenance> {
+    const label = `${name}@${version ?? "latest"}`;
+    let doc: Record<string, unknown> | undefined;
+    try {
+      doc = await this.fetchPackageDoc(name, version);
+    } catch (err) {
+      const message = err instanceof Error ? err.message : String(err);
+      throw new ProvenanceError("fetch-failure", `failed to fetch ${label}: ${message}`, {
+        cause: err,
+      });
+    }
+    if (doc === undefined) {
+      throw new ProvenanceError(
+        "fetch-failure",
+        `failed to fetch ${label} from ${this.registryUrl}`,
+      );
+    }
+    const exactVersion = doc["version"];
+    const integrity = (doc["dist"] as { integrity?: unknown } | undefined)?.integrity;
+    if (
+      typeof exactVersion !== "string" ||
+      typeof integrity !== "string" ||
+      !integrity.startsWith("sha512-")
+    ) {
+      throw new ProvenanceError("missing-attestation", `${label} has no sha512 dist.integrity`);
+    }
+    const sha512 = Array.from(atob(integrity.slice("sha512-".length)), (c) =>
+      c.charCodeAt(0).toString(16).padStart(2, "0"),
+    ).join("");
+
+    const attestationsUrl = `${this.registryUrl}/-/npm/v1/attestations/${name}@${exactVersion}`;
+    let response: Response;
+    let body: unknown;
+    try {
+      response = await this.fetchFn(attestationsUrl, { headers: this.buildHeaders() });
+      body = response.ok ? await response.json() : undefined;
+    } catch (err) {
+      const message = err instanceof Error ? err.message : String(err);
+      throw new ProvenanceError(
+        "fetch-failure",
+        `failed to fetch attestations from ${attestationsUrl}: ${message}`,
+        { cause: err },
+      );
+    }
+    if (response.status === 404) {
+      throw new ProvenanceError(
+        "missing-attestation",
+        `${name}@${exactVersion} has no provenance attestation`,
+      );
+    }
+    if (!response.ok) {
+      throw new ProvenanceError(
+        "fetch-failure",
+        `failed to fetch attestations from ${attestationsUrl}: ${response.status} ${response.statusText}`,
+      );
+    }
+    const list = (body as { attestations?: unknown } | null)?.attestations;
+    const entry = Array.isArray(list)
+      ? (list as Array<{ predicateType?: unknown; bundle?: unknown }>).find(
+          (a) => a?.predicateType === SLSA_PROVENANCE_V1,
+        )
+      : undefined;
+    if (entry?.bundle === undefined) {
+      throw new ProvenanceError(
+        "missing-attestation",
+        `${name}@${exactVersion} has no SLSA provenance attestation`,
+      );
+    }
+    return { version: exactVersion, integrity, sha512, attestation: entry.bundle };
   }
 
   private async *searchAsyncIterable(

@@ -27,6 +27,7 @@ export { default as NpmPluginRepository } from "./src/plugin_manager/plugin_repo
 export type { NpmPluginRepositoryConfig } from "./src/plugin_manager/plugin_repository/NpmPluginRepository.ts";
 export { default as NpmjsPluginRepository } from "./src/plugin_manager/plugin_repository/NpmjsPluginRepository.ts";
 export type {
+  NpmProvenance,
   NpmSearchQuery,
   NpmjsPluginRepositoryConfig,
 } from "./src/plugin_manager/plugin_repository/NpmjsPluginRepository.ts";

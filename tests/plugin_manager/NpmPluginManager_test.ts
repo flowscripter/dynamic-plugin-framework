@@ -1,4 +1,5 @@
-import { afterEach, beforeEach, describe, expect, it, spyOn } from "bun:test";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, spyOn } from "bun:test";
+import { createHash } from "node:crypto";
 import { mkdtemp, mkdir, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -7,7 +8,9 @@ import NpmPluginManager, { resolveForPlatform } from "../../src/plugin_manager/N
 import NpmPluginRepository from "../../src/plugin_manager/plugin_repository/NpmPluginRepository.ts";
 import type SearchQuery from "../../src/api/plugin_repository/SearchQuery.ts";
 import type VersionedPluginDescriptor from "../../src/api/plugin_repository/VersionedPluginDescriptor.ts";
-import type NpmjsPluginRepository from "../../src/plugin_manager/plugin_repository/NpmjsPluginRepository.ts";
+import NpmjsPluginRepository from "../../src/plugin_manager/plugin_repository/NpmjsPluginRepository.ts";
+import { PROVENANCE_RECORD_FILE } from "../../src/plugin_manager/plugin_repository/NpmPluginRepository.ts";
+import ProvenanceError from "../../src/plugin_manager/provenance/ProvenanceError.ts";
 import type ExtensionEntry from "../../src/api/plugin_repository/ExtensionEntry.ts";
 import type ExtensionDescriptor from "../../src/api/plugin/ExtensionDescriptor.ts";
 import type PluginManager from "../../src/api/plugin_manager/PluginManager.ts";
@@ -880,6 +883,210 @@ describe("NpmPluginManager", () => {
       await expect(manager.uninstall("setInterval(() => {}, 1000)")).rejects.toThrow(
         "timed out after 50ms",
       );
+    });
+  });
+
+  describe("provenance policy", () => {
+    const FIXTURES = path.join(import.meta.dir, "..", "fixtures", "provenance");
+    const REGISTRY = "https://registry.example.com";
+    const ATTESTATIONS_URL = `${REGISTRY}/-/npm/v1/attestations/sigstore@5.0.3`;
+    const POLICY = {
+      allowedIdentities: [
+        { repository: "sigstore/sigstore-js", workflow: ".github/workflows/release.yml" },
+      ],
+    };
+
+    let integrity: string;
+    let bundle: unknown;
+
+    beforeAll(async () => {
+      const tarball = await Bun.file(path.join(FIXTURES, "sigstore-5.0.3.tgz")).bytes();
+      integrity = `sha512-${createHash("sha512").update(tarball).digest("base64")}`;
+      bundle = await Bun.file(path.join(FIXTURES, "bundle.slsa.json")).json();
+    });
+
+    interface Setup {
+      distIntegrity?: string;
+      attestations?: unknown;
+      lockIntegrity?: string;
+      policy?: typeof POLICY | { allowedIdentities: Array<{ repository: string }> };
+    }
+
+    function setup({ distIntegrity, attestations, lockIntegrity, policy }: Setup = {}) {
+      const fetched: string[] = [];
+      const remote = new NpmjsPluginRepository({
+        name: "registry",
+        registryUrl: REGISTRY,
+        packageJsonNamespace: NAMESPACE,
+      });
+      remote.setFetch({
+        fetch: (url: string) => {
+          fetched.push(url);
+          if (url.startsWith(`${REGISTRY}/-/v1/search`)) {
+            return Promise.resolve(Response.json({ objects: [] }));
+          }
+          if (url === `${REGISTRY}/sigstore/5.0.3`) {
+            return Promise.resolve(
+              Response.json({
+                name: "sigstore",
+                version: "5.0.3",
+                dist: { integrity: distIntegrity ?? integrity },
+              }),
+            );
+          }
+          if (url === ATTESTATIONS_URL && attestations !== undefined) {
+            return Promise.resolve(Response.json(attestations));
+          }
+          return Promise.resolve(new Response("not found", { status: 404 }));
+        },
+      });
+      const repo = new NpmPluginRepository({
+        nodeModulesPath: nodeModulesDir,
+        packageJsonNamespace: NAMESPACE,
+      });
+      const manager = new NpmPluginManager([remote], repo, {
+        installCommand: "bun add",
+        provenancePolicy: policy ?? POLICY,
+      });
+      const calls: Array<ReadonlyArray<string>> = [];
+      manager.setSpawn({
+        spawn: async (command, options) => {
+          calls.push(command);
+          if (command[1] === "add") {
+            await mkdir(path.join(nodeModulesDir, "sigstore"), { recursive: true });
+            await Bun.write(
+              path.join(nodeModulesDir, "sigstore", "package.json"),
+              JSON.stringify({ name: "sigstore", version: "5.0.3", main: "index.js" }),
+            );
+            await Bun.write(path.join(nodeModulesDir, "sigstore", "index.js"), "export {};\n");
+            await Bun.write(
+              path.join(options.cwd, "bun.lock"),
+              `{\n  "lockfileVersion": 1,\n  "packages": {\n    "sigstore": ["sigstore@5.0.3", "", {}, "${lockIntegrity ?? integrity}"],\n  },\n}\n`,
+            );
+          }
+          return { ok: true, exitCode: 0 };
+        },
+      });
+      return { manager, repo, calls, fetched };
+    }
+
+    const slsa = () => ({
+      attestations: [
+        { predicateType: "https://github.com/npm/attestation/tree/main/specs/publish/v0.1" },
+        { predicateType: "https://slsa.dev/provenance/v1", bundle },
+      ],
+    });
+
+    function recordPath(): string {
+      return path.join(path.dirname(nodeModulesDir), PROVENANCE_RECORD_FILE);
+    }
+
+    it("installs a version with provenance from an allowed identity and records its integrity", async () => {
+      const { manager, repo, calls } = setup({ attestations: slsa() });
+
+      await manager.install(makeDescriptor("sigstore", "5.0.3"));
+
+      expect(calls.length).toBe(1);
+      expect(calls[0]).toContain("sigstore@5.0.3");
+      expect(await Bun.file(recordPath()).json()).toEqual({
+        sigstore: { version: "5.0.3", integrity },
+      });
+      expect(await repo.getInstalledIntegrity("sigstore")).toEqual(integrity);
+    });
+
+    it("refuses a version without provenance before installing it", async () => {
+      const { manager, calls } = setup();
+
+      const error = await manager.install(makeDescriptor("sigstore", "5.0.3")).catch((e) => e);
+
+      expect(error).toBeInstanceOf(ProvenanceError);
+      expect((error as ProvenanceError).reason).toEqual("missing-attestation");
+      expect((error as ProvenanceError).message).toContain("sigstore@5.0.3");
+      expect(calls.length).toBe(0);
+      expect(await Bun.file(recordPath()).exists()).toBe(false);
+    });
+
+    it("refuses a version whose attestations have no SLSA provenance", async () => {
+      const { manager, calls } = setup({ attestations: { attestations: [] } });
+
+      const error = await manager.install(makeDescriptor("sigstore", "5.0.3")).catch((e) => e);
+
+      expect((error as ProvenanceError).reason).toEqual("missing-attestation");
+      expect(calls.length).toBe(0);
+    });
+
+    it("refuses provenance from an identity the policy doesn't allow", async () => {
+      const { manager, calls } = setup({
+        attestations: slsa(),
+        policy: { allowedIdentities: [{ repository: "other/repo" }] },
+      });
+
+      const error = await manager.install(makeDescriptor("sigstore", "5.0.3")).catch((e) => e);
+
+      expect((error as ProvenanceError).reason).toEqual("identity-not-allowed");
+      expect(calls.length).toBe(0);
+    });
+
+    it("refuses a version whose dist.integrity differs from the attested digest", async () => {
+      const other = `sha512-${createHash("sha512").update("other").digest("base64")}`;
+      const { manager, calls } = setup({ attestations: slsa(), distIntegrity: other });
+
+      const error = await manager.install(makeDescriptor("sigstore", "5.0.3")).catch((e) => e);
+
+      expect((error as ProvenanceError).reason).toEqual("digest-mismatch");
+      expect(calls.length).toBe(0);
+    });
+
+    it("removes the package if the installed integrity differs from the verified one", async () => {
+      const { manager, calls } = setup({ attestations: slsa(), lockIntegrity: "sha512-other" });
+
+      const error = await manager.install(makeDescriptor("sigstore", "5.0.3")).catch((e) => e);
+
+      expect((error as ProvenanceError).reason).toEqual("digest-mismatch");
+      expect(calls.map((c) => c.slice(0, 2).join(" "))).toEqual(["bun add", "bun remove"]);
+      expect(await Bun.file(recordPath()).exists()).toBe(false);
+    });
+
+    it("forgets the recorded integrity on uninstall", async () => {
+      const { manager } = setup({ attestations: slsa() });
+      await manager.install(makeDescriptor("sigstore", "5.0.3"));
+
+      await manager.uninstall("sigstore");
+
+      expect(await Bun.file(recordPath()).json()).toEqual({});
+    });
+
+    it("fetches no attestation with no policy", async () => {
+      const fetched: string[] = [];
+      const remote = new NpmjsPluginRepository({
+        name: "registry",
+        registryUrl: REGISTRY,
+        packageJsonNamespace: NAMESPACE,
+      });
+      remote.setFetch({
+        fetch: (url: string) => {
+          fetched.push(url);
+          return Promise.resolve(Response.json({ objects: [] }));
+        },
+      });
+      const repo = new NpmPluginRepository({
+        nodeModulesPath: nodeModulesDir,
+        packageJsonNamespace: NAMESPACE,
+      });
+      const manager = new NpmPluginManager([remote], repo, { installCommand: "bun add" });
+      const calls: Array<ReadonlyArray<string>> = [];
+      manager.setSpawn({
+        spawn: (command) => {
+          calls.push(command);
+          return Promise.resolve({ ok: true, exitCode: 0 });
+        },
+      });
+
+      await manager.install(makeDescriptor("sigstore", "5.0.3"));
+
+      expect(calls.length).toBe(1);
+      expect(fetched.some((url) => url.includes("/-/npm/v1/attestations/"))).toBe(false);
+      expect(await Bun.file(recordPath()).exists()).toBe(false);
     });
   });
 });

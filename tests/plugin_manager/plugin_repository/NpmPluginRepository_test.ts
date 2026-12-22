@@ -2,7 +2,10 @@ import { afterEach, beforeEach, describe, expect, it } from "bun:test";
 import { mkdtemp, mkdir, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import NpmPluginRepository from "../../../src/plugin_manager/plugin_repository/NpmPluginRepository.ts";
+import NpmPluginRepository, {
+  PROVENANCE_RECORD_FILE,
+} from "../../../src/plugin_manager/plugin_repository/NpmPluginRepository.ts";
+import ProvenanceError from "../../../src/plugin_manager/provenance/ProvenanceError.ts";
 
 const NAMESPACE = "mypluginframework";
 
@@ -196,6 +199,132 @@ describe("NpmPluginRepository Tests", () => {
       expect(result).toBeDefined();
       expect(result!.name).toEqual("scoped-plugin");
       expect(result!.scope).toEqual("myscope");
+    });
+  });
+
+  describe("provenance policy", () => {
+    const POLICY = { allowedIdentities: [{ repository: "owner/plugin" }] };
+    const INTEGRITY = "sha512-verified";
+
+    async function installPlugin(lockIntegrity: string): Promise<void> {
+      await writePackageJson("my-plugin", {
+        name: "my-plugin",
+        version: "1.0.0",
+        main: "index.js",
+        [NAMESPACE]: { extensionPoints: ["ep1"] },
+      });
+      await Bun.write(
+        path.join(nodeModulesDir, "my-plugin", "index.js"),
+        `export default { extensionDescriptors: [{ extensionPoint: "ep1", factory: { create: () => Promise.resolve({}) } }] };\n`,
+      );
+      await Bun.write(
+        path.join(path.dirname(nodeModulesDir), "bun.lock"),
+        `{\n  "lockfileVersion": 1,\n  "packages": {\n    "my-plugin": ["my-plugin@1.0.0", "", {}, "${lockIntegrity}"],\n  },\n}\n`,
+      );
+    }
+
+    async function scan(repo: NpmPluginRepository): Promise<string[]> {
+      const ids: string[] = [];
+      for await (const entry of repo.scanForExtensions("ep1")) {
+        ids.push(entry.pluginId);
+      }
+      return ids;
+    }
+
+    function makeRepo(policy?: typeof POLICY): NpmPluginRepository {
+      const repo = new NpmPluginRepository({
+        nodeModulesPath: nodeModulesDir,
+        packageJsonNamespace: NAMESPACE,
+      });
+      repo.setProvenancePolicy(policy);
+      return repo;
+    }
+
+    it("loads a plugin whose installed integrity matches the recorded one", async () => {
+      await installPlugin(INTEGRITY);
+      const repo = makeRepo(POLICY);
+      await repo.recordVerifiedIntegrity("my-plugin", "1.0.0", INTEGRITY);
+
+      expect(await scan(repo)).toEqual(["my-plugin"]);
+      const descriptor = await repo.getExtensionDescriptorFromExtensionEntry({
+        pluginId: "my-plugin",
+        extensionId: "0",
+        extensionPoint: "ep1",
+      });
+      expect(descriptor.extensionPoint).toEqual("ep1");
+    });
+
+    it("refuses a plugin that was not installed with provenance verification", async () => {
+      await installPlugin(INTEGRITY);
+      const repo = makeRepo(POLICY);
+
+      expect(await scan(repo)).toEqual([]);
+      const error = await repo
+        .getExtensionDescriptorFromExtensionEntry({
+          pluginId: "my-plugin",
+          extensionId: "0",
+          extensionPoint: "ep1",
+        })
+        .catch((err: unknown) => err);
+      expect(error).toBeInstanceOf(ProvenanceError);
+      expect((error as ProvenanceError).reason).toEqual("missing-attestation");
+      expect((error as ProvenanceError).message).toContain("my-plugin");
+    });
+
+    it("refuses a plugin whose installed integrity differs from the recorded one", async () => {
+      await installPlugin("sha512-other");
+      const repo = makeRepo(POLICY);
+      await repo.recordVerifiedIntegrity("my-plugin", "1.0.0", INTEGRITY);
+
+      expect(await scan(repo)).toEqual([]);
+      const error = await repo
+        .getExtensionDescriptorFromExtensionEntry({
+          pluginId: "my-plugin",
+          extensionId: "0",
+          extensionPoint: "ep1",
+        })
+        .catch((err: unknown) => err);
+      expect((error as ProvenanceError).reason).toEqual("digest-mismatch");
+    });
+
+    it("refuses a plugin whose installed version differs from the recorded one", async () => {
+      await installPlugin(INTEGRITY);
+      const repo = makeRepo(POLICY);
+      await repo.recordVerifiedIntegrity("my-plugin", "0.9.0", INTEGRITY);
+
+      expect(await scan(repo)).toEqual([]);
+    });
+
+    it("reads the integrity from package-lock.json", async () => {
+      await installPlugin(INTEGRITY);
+      await rm(path.join(path.dirname(nodeModulesDir), "bun.lock"));
+      await Bun.write(
+        path.join(path.dirname(nodeModulesDir), "package-lock.json"),
+        JSON.stringify({ packages: { "node_modules/my-plugin": { integrity: INTEGRITY } } }),
+      );
+      const repo = makeRepo(POLICY);
+      await repo.recordVerifiedIntegrity("my-plugin", "1.0.0", INTEGRITY);
+
+      expect(await scan(repo)).toEqual(["my-plugin"]);
+    });
+
+    it("loads without any record when no policy is set", async () => {
+      await installPlugin(INTEGRITY);
+      const repo = makeRepo(undefined);
+
+      expect(await scan(repo)).toEqual(["my-plugin"]);
+      expect(
+        await Bun.file(path.join(path.dirname(nodeModulesDir), PROVENANCE_RECORD_FILE)).exists(),
+      ).toBe(false);
+    });
+
+    it("forgets a recorded integrity", async () => {
+      await installPlugin(INTEGRITY);
+      const repo = makeRepo(POLICY);
+      await repo.recordVerifiedIntegrity("my-plugin", "1.0.0", INTEGRITY);
+      await repo.forgetVerifiedIntegrity("my-plugin");
+
+      expect(await scan(repo)).toEqual([]);
     });
   });
 });
