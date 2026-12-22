@@ -41,3 +41,9 @@ export type {
   default as InstallTarget,
   ManifestEntry,
 } from "./src/plugin_manager/plugin_repository/InstallTarget.ts";
+export type {
+  default as ProvenancePolicy,
+  AllowedIdentity,
+} from "./src/plugin_manager/provenance/ProvenancePolicy.ts";
+export { default as ProvenanceError } from "./src/plugin_manager/provenance/ProvenanceError.ts";
+export type { ProvenanceErrorReason } from "./src/plugin_manager/provenance/ProvenanceError.ts";
