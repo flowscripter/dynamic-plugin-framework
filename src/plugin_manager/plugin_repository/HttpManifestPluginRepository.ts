@@ -91,7 +91,9 @@ export default class HttpManifestPluginRepository
     }
     const response = await this.fetchFn(this.url);
     if (!response.ok) {
-      throw new Error(`Failed to fetch manifest from ${this.url}: ${response.statusText}`);
+      throw new Error(
+        `Failed to fetch manifest from ${this.url}: ${response.statusText}`,
+      );
     }
     this.cachedManifest = (await response.json()) as RemoteManifestEntry[];
     return this.cachedManifest;
@@ -105,23 +107,33 @@ export default class HttpManifestPluginRepository
     if (policy === undefined) {
       return undefined;
     }
-    const label = entry ? `Plugin ${entry.scope ? `${entry.scope}/` : ""}${entry.name}` : "Plugin";
+    const label = entry
+      ? `Plugin ${entry.scope ? `${entry.scope}/` : ""}${entry.name}`
+      : "Plugin";
     const refuse = (err: unknown): never => {
-      const reason = err instanceof ProvenanceError ? err.reason : "signature-failure";
+      const reason =
+        err instanceof ProvenanceError ? err.reason : "signature-failure";
       const message = err instanceof Error ? err.message : String(err);
-      throw new ProvenanceError(reason, `${label} from ${bundleUrl} refused: ${message}`, {
-        cause: err,
-      });
+      throw new ProvenanceError(
+        reason,
+        `${label} from ${bundleUrl} refused: ${message}`,
+        {
+          cause: err,
+        },
+      );
     };
 
     return async (data, localPath, cached) => {
       try {
-        const { digestArtifact, verifyBundle } = await import("../provenance/verifyProvenance.ts");
+        const { digestArtifact, verifyBundle } =
+          await import("../provenance/verifyProvenance.ts");
         const digest = digestArtifact(data);
         const digestFile = Bun.file(`${localPath}.sha256`);
         const recorded =
           this.verifiedDigests.get(localPath) ??
-          ((await digestFile.exists()) ? (await digestFile.text()).trim() : undefined);
+          ((await digestFile.exists())
+            ? (await digestFile.text()).trim()
+            : undefined);
 
         if (cached && recorded !== undefined) {
           if (recorded !== digest.sha256) {
@@ -135,16 +147,25 @@ export default class HttpManifestPluginRepository
         }
 
         if (entry === undefined) {
-          throw new ProvenanceError("missing-attestation", "no manifest entry for the bundle");
+          throw new ProvenanceError(
+            "missing-attestation",
+            "no manifest entry for the bundle",
+          );
         }
-        if (entry.sha256 !== undefined && entry.sha256.toLowerCase() !== digest.sha256) {
+        if (
+          entry.sha256 !== undefined &&
+          entry.sha256.toLowerCase() !== digest.sha256
+        ) {
           throw new ProvenanceError(
             "digest-mismatch",
             "bundle sha256 does not match the manifest sha256",
           );
         }
         if (entry.attestationUrl === undefined) {
-          throw new ProvenanceError("missing-attestation", "manifest entry has no attestationUrl");
+          throw new ProvenanceError(
+            "missing-attestation",
+            "manifest entry has no attestationUrl",
+          );
         }
 
         let attestation: unknown;
@@ -186,11 +207,15 @@ export default class HttpManifestPluginRepository
     );
   }
 
-  private entryToDescriptor(entry: RemoteManifestEntry): VersionedPluginDescriptor {
+  private entryToDescriptor(
+    entry: RemoteManifestEntry,
+  ): VersionedPluginDescriptor {
     return {
       pluginId: entry.bundleUrl,
       extensionPoints: entry.extensionPoints,
-      pluginData: entry.pluginData ? new Map(Object.entries(entry.pluginData)) : undefined,
+      pluginData: entry.pluginData
+        ? new Map(Object.entries(entry.pluginData))
+        : undefined,
       scope: entry.scope,
       name: entry.name,
       version: entry.version,
@@ -237,7 +262,9 @@ export default class HttpManifestPluginRepository
     }
   }
 
-  public search(query: Readonly<SearchQuery>): AsyncIterable<Readonly<VersionedPluginDescriptor>> {
+  public search(
+    query: Readonly<SearchQuery>,
+  ): AsyncIterable<Readonly<VersionedPluginDescriptor>> {
     return this.searchAsyncIterable(query);
   }
 
@@ -265,14 +292,18 @@ export default class HttpManifestPluginRepository
           pluginId: entry.bundleUrl,
           extensionId: `${i}`,
           extensionPoint,
-          pluginData: entry.pluginData ? new Map(Object.entries(entry.pluginData)) : undefined,
+          pluginData: entry.pluginData
+            ? new Map(Object.entries(entry.pluginData))
+            : undefined,
           extensionData: ed.extensionData,
         };
       }
     }
   }
 
-  public scanForExtensions(extensionPoint: string): AsyncIterable<Readonly<ExtensionEntry>> {
+  public scanForExtensions(
+    extensionPoint: string,
+  ): AsyncIterable<Readonly<ExtensionEntry>> {
     return this.scanForExtensionsAsyncIterable(extensionPoint);
   }
 
@@ -293,7 +324,9 @@ export default class HttpManifestPluginRepository
       extensionId < 0 ||
       extensionId >= result.plugin.extensionDescriptors.length
     ) {
-      return Promise.reject(new Error(`Extension ID ${extensionEntry.extensionId} is unknown`));
+      return Promise.reject(
+        new Error(`Extension ID ${extensionEntry.extensionId} is unknown`),
+      );
     }
     return result.plugin.extensionDescriptors[extensionId]!;
   }
@@ -320,7 +353,10 @@ function verifyAttestation(
     return;
   }
   if (list.length === 0) {
-    throw new ProvenanceError("missing-attestation", "attestation document lists no attestations");
+    throw new ProvenanceError(
+      "missing-attestation",
+      "attestation document lists no attestations",
+    );
   }
   let lastError: unknown;
   for (const item of list) {

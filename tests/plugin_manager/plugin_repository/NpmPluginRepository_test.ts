@@ -21,7 +21,10 @@ afterEach(async () => {
   await rm(path.dirname(nodeModulesDir), { recursive: true, force: true });
 });
 
-async function writePackageJson(pkgName: string, contents: Record<string, unknown>): Promise<void> {
+async function writePackageJson(
+  pkgName: string,
+  contents: Record<string, unknown>,
+): Promise<void> {
   const pkgDir = path.join(nodeModulesDir, pkgName);
   await mkdir(pkgDir, { recursive: true });
   await Bun.write(path.join(pkgDir, "package.json"), JSON.stringify(contents));
@@ -300,7 +303,9 @@ describe("NpmPluginRepository Tests", () => {
       await rm(path.join(path.dirname(nodeModulesDir), "bun.lock"));
       await Bun.write(
         path.join(path.dirname(nodeModulesDir), "package-lock.json"),
-        JSON.stringify({ packages: { "node_modules/my-plugin": { integrity: INTEGRITY } } }),
+        JSON.stringify({
+          packages: { "node_modules/my-plugin": { integrity: INTEGRITY } },
+        }),
       );
       const repo = makeRepo(POLICY);
       await repo.recordVerifiedIntegrity("my-plugin", "1.0.0", INTEGRITY);
@@ -314,7 +319,9 @@ describe("NpmPluginRepository Tests", () => {
 
       expect(await scan(repo)).toEqual(["my-plugin"]);
       expect(
-        await Bun.file(path.join(path.dirname(nodeModulesDir), PROVENANCE_RECORD_FILE)).exists(),
+        await Bun.file(
+          path.join(path.dirname(nodeModulesDir), PROVENANCE_RECORD_FILE),
+        ).exists(),
       ).toBe(false);
     });
 

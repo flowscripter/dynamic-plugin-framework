@@ -12,5 +12,8 @@ export default interface FetchInterface {
    *
    * @return the `Response`. Rejects the same way native `fetch()` does.
    */
-  fetch(input: string, init?: RequestInit & { timeoutMs?: number }): Promise<Response>;
+  fetch(
+    input: string,
+    init?: RequestInit & { timeoutMs?: number },
+  ): Promise<Response>;
 }

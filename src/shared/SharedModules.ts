@@ -33,9 +33,13 @@ const versions = new Map<string, string>();
  * @throws *Error* if not running under Bun (in a browser use an import map together with {@link describeSharedModules}).
  * @throws *Error* if a specifier is already registered with a different `exports` object.
  */
-export function registerSharedModules(registrations: Record<string, SharedModule>): void {
+export function registerSharedModules(
+  registrations: Record<string, SharedModule>,
+): void {
   if (!isBunRuntime()) {
-    throw new Error("registerSharedModules requires Bun; in a browser use an import map");
+    throw new Error(
+      "registerSharedModules requires Bun; in a browser use an import map",
+    );
   }
   const toRegister: [string, SharedModule][] = [];
   for (const [specifier, shared] of Object.entries(registrations)) {
@@ -72,7 +76,9 @@ export function registerSharedModules(registrations: Record<string, SharedModule
  * Declare the versions of modules supplied to plugins by other means (for example an import map
  * in a browser) so that {@link Plugin.sharedModules} ranges can be checked. Works on any runtime.
  */
-export function describeSharedModules(moduleVersions: Record<string, string>): void {
+export function describeSharedModules(
+  moduleVersions: Record<string, string>,
+): void {
   for (const [specifier, version] of Object.entries(moduleVersions)) {
     versions.set(specifier, version);
   }
@@ -89,7 +95,9 @@ export function isSharedModuleRegistered(specifier: string): boolean {
  * @returns the state of the specifier: `undefined` if the host has not declared it, otherwise
  *   an object with the declared version (which may itself be `undefined`).
  */
-export function getSharedModule(specifier: string): { version: string | undefined } | undefined {
+export function getSharedModule(
+  specifier: string,
+): { version: string | undefined } | undefined {
   if (!modules.has(specifier) && !versions.has(specifier)) {
     return undefined;
   }

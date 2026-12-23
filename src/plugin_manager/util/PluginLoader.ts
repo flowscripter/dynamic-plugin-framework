@@ -6,7 +6,10 @@ import type Plugin from "../../api/plugin/Plugin.ts";
 import type FetchInterface from "../../api/fetch/FetchInterface.ts";
 import { isBunRuntime } from "../../shared/Runtime.ts";
 import semver from "semver";
-import { getSharedModule, isSharedModuleRegistered } from "../../shared/SharedModules.ts";
+import {
+  getSharedModule,
+  isSharedModuleRegistered,
+} from "../../shared/SharedModules.ts";
 import ProvenanceError from "../provenance/ProvenanceError.ts";
 
 /**
@@ -36,7 +39,11 @@ export interface PluginLoadResult {
  * (`cached` is `false`), and with the bytes of an already cached bundle before each import
  * (`cached` is `true`). Throwing refuses the plugin.
  */
-export type BundleCheck = (data: Uint8Array, localPath: string, cached: boolean) => Promise<void>;
+export type BundleCheck = (
+  data: Uint8Array,
+  localPath: string,
+  cached: boolean,
+) => Promise<void>;
 
 async function getLocalUrl(
   remoteUrl: string,
@@ -89,7 +96,11 @@ function isRemoteUrl(url: string): boolean {
 const BUILTIN_SPECIFIERS = new Set(builtinModules);
 
 function isBareSpecifier(specifier: string): boolean {
-  if (specifier.startsWith(".") || specifier.startsWith("/") || specifier.includes(":")) {
+  if (
+    specifier.startsWith(".") ||
+    specifier.startsWith("/") ||
+    specifier.includes(":")
+  ) {
     return false;
   }
   return specifier !== "bun" && !BUILTIN_SPECIFIERS.has(specifier);
@@ -102,7 +113,11 @@ function isBareSpecifier(specifier: string): boolean {
 function findUnprovidedImport(source: string): string | undefined {
   const imports = new Bun.Transpiler({ loader: "js" }).scanImports(source);
   for (const { path: specifier, kind } of imports) {
-    if (kind !== "internal" && isBareSpecifier(specifier) && !isSharedModuleRegistered(specifier)) {
+    if (
+      kind !== "internal" &&
+      isBareSpecifier(specifier) &&
+      !isSharedModuleRegistered(specifier)
+    ) {
       return specifier;
     }
   }
@@ -191,7 +206,13 @@ export default async function loadPlugin(
     if (!isBunRuntime()) {
       module = await import(url);
     } else if (isRemoteUrl(url)) {
-      const localUrl = await getLocalUrl(url, cacheFolder, repoName, fetchFn, check);
+      const localUrl = await getLocalUrl(
+        url,
+        cacheFolder,
+        repoName,
+        fetchFn,
+        check,
+      );
       const unprovided = findUnprovidedImport(await Bun.file(localUrl).text());
       if (unprovided !== undefined) {
         result.error = new Error(
@@ -225,7 +246,9 @@ export default async function loadPlugin(
 
   // check the assumed Plugin has an array of extension descriptors
   if (!Array.isArray(potentialPlugin.extensionDescriptors)) {
-    result.error = new Error(`Plugin from ${url} does not provide an extensionDescriptors array`);
+    result.error = new Error(
+      `Plugin from ${url} does not provide an extensionDescriptors array`,
+    );
     return result;
   }
 
@@ -236,7 +259,10 @@ export default async function loadPlugin(
     // check for valid {@link ExtensionDescriptor.extensionPoint}
     if (
       potentialExtensionDescriptor.extensionPoint === undefined ||
-      (!((potentialExtensionDescriptor.extensionPoint as unknown) instanceof String) &&
+      (!(
+        (potentialExtensionDescriptor.extensionPoint as unknown) instanceof
+        String
+      ) &&
         typeof potentialExtensionDescriptor.extensionPoint !== "string")
     ) {
       result.isValidPlugin = false;
@@ -249,7 +275,10 @@ export default async function loadPlugin(
     if (
       potentialExtensionDescriptor.factory === undefined ||
       potentialExtensionDescriptor.factory.create === undefined ||
-      !((potentialExtensionDescriptor.factory.create as unknown) instanceof Function)
+      !(
+        (potentialExtensionDescriptor.factory.create as unknown) instanceof
+        Function
+      )
     ) {
       result.isValidPlugin = false;
       result.error = new Error(

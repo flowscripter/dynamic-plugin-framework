@@ -15,7 +15,10 @@ export type { default as MarketplacePluginRepository } from "./src/api/plugin_re
 export type { default as ExtensionRegistry } from "./src/api/registry/ExtensionRegistry.ts";
 export type { default as ExtensionPointRegistry } from "./src/api/registry/ExtensionPointRegistry.ts";
 export type { default as PluginInstaller } from "./src/api/plugin_installer/PluginInstaller.ts";
-export type { default as SpawnInterface, SpawnResult } from "./src/api/spawn/SpawnInterface.ts";
+export type {
+  default as SpawnInterface,
+  SpawnResult,
+} from "./src/api/spawn/SpawnInterface.ts";
 export type { default as SpawnCapable } from "./src/api/spawn/SpawnCapable.ts";
 export type { default as FetchInterface } from "./src/api/fetch/FetchInterface.ts";
 export type { default as FetchCapable } from "./src/api/fetch/FetchCapable.ts";
@@ -35,7 +38,10 @@ export type { default as MarketplacePluginManager } from "./src/api/plugin_manag
 export { default as BaseMarketplacePluginManager } from "./src/plugin_manager/BaseMarketplacePluginManager.ts";
 export { default as NpmPluginManager } from "./src/plugin_manager/NpmPluginManager.ts";
 export { default as HttpPluginManager } from "./src/plugin_manager/HttpPluginManager.ts";
-export { registerSharedModules, describeSharedModules } from "./src/shared/SharedModules.ts";
+export {
+  registerSharedModules,
+  describeSharedModules,
+} from "./src/shared/SharedModules.ts";
 export type { SharedModule } from "./src/shared/SharedModules.ts";
 export { default as IndexedDbPluginRepository } from "./src/plugin_manager/plugin_repository/IndexedDbPluginRepository.ts";
 export type {

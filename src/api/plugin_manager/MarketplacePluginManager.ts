@@ -20,7 +20,9 @@ export default interface MarketplacePluginManager extends PluginManager {
    *
    * @return an async iterable of matching {@link VersionedPluginDescriptor} instances from all remotes.
    */
-  search(query: Readonly<SearchQuery>): AsyncIterable<Readonly<VersionedPluginDescriptor>>;
+  search(
+    query: Readonly<SearchQuery>,
+  ): AsyncIterable<Readonly<VersionedPluginDescriptor>>;
 
   /**
    * Install a plugin (and optionally its dependencies) from the remote marketplace into the local repository.
@@ -81,7 +83,8 @@ export default interface MarketplacePluginManager extends PluginManager {
    * @return an async iterable of objects pairing the remote {@link VersionedPluginDescriptor}
    *   with the available version string.
    */
-  checkForUpdates(
-    remote?: VersionedPluginRepository,
-  ): AsyncIterable<{ descriptor: Readonly<VersionedPluginDescriptor>; availableVersion: string }>;
+  checkForUpdates(remote?: VersionedPluginRepository): AsyncIterable<{
+    descriptor: Readonly<VersionedPluginDescriptor>;
+    availableVersion: string;
+  }>;
 }

@@ -1,4 +1,12 @@
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "bun:test";
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+} from "bun:test";
 import { IDBFactory } from "fake-indexeddb";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -33,7 +41,9 @@ function makeDescriptor(
 class MockRemote {
   constructor(public readonly descriptors: VersionedPluginDescriptor[]) {}
 
-  async *search(_query: SearchQuery): AsyncIterable<Readonly<VersionedPluginDescriptor>> {
+  async *search(
+    _query: SearchQuery,
+  ): AsyncIterable<Readonly<VersionedPluginDescriptor>> {
     yield* this.descriptors;
   }
 
@@ -41,8 +51,12 @@ class MockRemote {
     yield* this.descriptors;
   }
 
-  async getPlugin(pluginId: string): Promise<Readonly<VersionedPluginDescriptor> | undefined> {
-    return this.descriptors.find((d) => (d.scope ? `${d.scope}/${d.name}` : d.name) === pluginId);
+  async getPlugin(
+    pluginId: string,
+  ): Promise<Readonly<VersionedPluginDescriptor> | undefined> {
+    return this.descriptors.find(
+      (d) => (d.scope ? `${d.scope}/${d.name}` : d.name) === pluginId,
+    );
   }
 
   scanForExtensions(_ep: string): AsyncIterable<Readonly<ExtensionEntry>> {
@@ -83,7 +97,10 @@ afterEach(async () => {
 describe("HttpPluginManager", () => {
   describe("search()", () => {
     it("yields descriptors from a single remote", async () => {
-      const remote = new MockRemote([makeDescriptor("plugin-a"), makeDescriptor("plugin-b")]);
+      const remote = new MockRemote([
+        makeDescriptor("plugin-a"),
+        makeDescriptor("plugin-b"),
+      ]);
       const manager = new HttpPluginManager(
         [remote] as unknown as HttpManifestPluginRepository[],
         new MockLocal() as unknown as LocalFolderPluginRepository,
@@ -101,7 +118,10 @@ describe("HttpPluginManager", () => {
 
     it("yields descriptors from multiple remotes in order", async () => {
       const remote1 = new MockRemote([makeDescriptor("plugin-a")]);
-      const remote2 = new MockRemote([makeDescriptor("plugin-b"), makeDescriptor("plugin-c")]);
+      const remote2 = new MockRemote([
+        makeDescriptor("plugin-b"),
+        makeDescriptor("plugin-c"),
+      ]);
       const manager = new HttpPluginManager(
         [remote1, remote2] as unknown as HttpManifestPluginRepository[],
         new MockLocal() as unknown as LocalFolderPluginRepository,
@@ -151,10 +171,16 @@ describe("HttpPluginManager", () => {
           version: "1.0.0",
         },
       ];
-      await Bun.write(path.join(tmpDir, MANIFEST_FILE), JSON.stringify(manifest));
+      await Bun.write(
+        path.join(tmpDir, MANIFEST_FILE),
+        JSON.stringify(manifest),
+      );
 
       const repo = new LocalFolderPluginRepository(tmpDir, MANIFEST_FILE);
-      const manager = new HttpPluginManager([] as unknown as HttpManifestPluginRepository[], repo);
+      const manager = new HttpPluginManager(
+        [] as unknown as HttpManifestPluginRepository[],
+        repo,
+      );
 
       await expect(manager.uninstall("plugin-b")).rejects.toThrow("plugin-a");
     });
@@ -163,16 +189,25 @@ describe("HttpPluginManager", () => {
       await Bun.write(path.join(tmpDir, MANIFEST_FILE), JSON.stringify([]));
 
       const repo = new LocalFolderPluginRepository(tmpDir, MANIFEST_FILE);
-      const manager = new HttpPluginManager([] as unknown as HttpManifestPluginRepository[], repo);
+      const manager = new HttpPluginManager(
+        [] as unknown as HttpManifestPluginRepository[],
+        repo,
+      );
 
-      await expect(manager.uninstall("not-installed")).rejects.toThrow("not installed");
+      await expect(manager.uninstall("not-installed")).rejects.toThrow(
+        "not installed",
+      );
     });
   });
 
   describe("checkForUpdates()", () => {
     it("yields entries where remote has a higher version", async () => {
-      const local = new MockRemote([makeDescriptor("my-plugin", "1.0.0", "my-plugin")]);
-      const remote = new MockRemote([makeDescriptor("my-plugin", "2.0.0", "my-plugin")]);
+      const local = new MockRemote([
+        makeDescriptor("my-plugin", "1.0.0", "my-plugin"),
+      ]);
+      const remote = new MockRemote([
+        makeDescriptor("my-plugin", "2.0.0", "my-plugin"),
+      ]);
 
       const manager = new HttpPluginManager(
         [remote] as unknown as HttpManifestPluginRepository[],
@@ -188,8 +223,12 @@ describe("HttpPluginManager", () => {
     });
 
     it("does not yield entries where local version is current", async () => {
-      const local = new MockRemote([makeDescriptor("my-plugin", "2.0.0", "my-plugin")]);
-      const remote = new MockRemote([makeDescriptor("my-plugin", "2.0.0", "my-plugin")]);
+      const local = new MockRemote([
+        makeDescriptor("my-plugin", "2.0.0", "my-plugin"),
+      ]);
+      const remote = new MockRemote([
+        makeDescriptor("my-plugin", "2.0.0", "my-plugin"),
+      ]);
 
       const manager = new HttpPluginManager(
         [remote] as unknown as HttpManifestPluginRepository[],
@@ -203,8 +242,12 @@ describe("HttpPluginManager", () => {
     });
 
     it("does not yield entries where local version is newer", async () => {
-      const local = new MockRemote([makeDescriptor("my-plugin", "3.0.0", "my-plugin")]);
-      const remote = new MockRemote([makeDescriptor("my-plugin", "2.0.0", "my-plugin")]);
+      const local = new MockRemote([
+        makeDescriptor("my-plugin", "3.0.0", "my-plugin"),
+      ]);
+      const remote = new MockRemote([
+        makeDescriptor("my-plugin", "2.0.0", "my-plugin"),
+      ]);
 
       const manager = new HttpPluginManager(
         [remote] as unknown as HttpManifestPluginRepository[],
@@ -218,8 +261,12 @@ describe("HttpPluginManager", () => {
     });
 
     it("skips plugins in local that are not in remote", async () => {
-      const local = new MockRemote([makeDescriptor("local-only", "1.0.0", "local-only")]);
-      const remote = new MockRemote([makeDescriptor("remote-only", "2.0.0", "remote-only")]);
+      const local = new MockRemote([
+        makeDescriptor("local-only", "1.0.0", "local-only"),
+      ]);
+      const remote = new MockRemote([
+        makeDescriptor("remote-only", "2.0.0", "remote-only"),
+      ]);
 
       const manager = new HttpPluginManager(
         [remote] as unknown as HttpManifestPluginRepository[],
@@ -262,13 +309,17 @@ describe("HttpPluginManager", () => {
         [] as unknown as HttpManifestPluginRepository[],
         new MockLocal() as unknown as LocalFolderPluginRepository,
       );
-      expect(() => manager.checkForUpdates()).toThrow("No remote repository configured");
+      expect(() => manager.checkForUpdates()).toThrow(
+        "No remote repository configured",
+      );
     });
   });
 
   describe("checkAvailable()", () => {
     it("returns true when the plugin is found on the first remote", async () => {
-      const remote1 = new MockRemote([makeDescriptor("my-plugin", "1.0.0", "my-plugin")]);
+      const remote1 = new MockRemote([
+        makeDescriptor("my-plugin", "1.0.0", "my-plugin"),
+      ]);
       const remote2 = new MockRemote([]);
       const manager = new HttpPluginManager(
         [remote1, remote2] as unknown as HttpManifestPluginRepository[],
@@ -280,7 +331,9 @@ describe("HttpPluginManager", () => {
 
     it("returns true when the plugin is found on a later remote after an earlier miss", async () => {
       const remote1 = new MockRemote([]);
-      const remote2 = new MockRemote([makeDescriptor("my-plugin", "1.0.0", "my-plugin")]);
+      const remote2 = new MockRemote([
+        makeDescriptor("my-plugin", "1.0.0", "my-plugin"),
+      ]);
       const manager = new HttpPluginManager(
         [remote1, remote2] as unknown as HttpManifestPluginRepository[],
         new MockLocal() as unknown as LocalFolderPluginRepository,
@@ -310,7 +363,9 @@ describe("HttpPluginManager", () => {
     });
 
     it("returns true when the requested version matches the remote's current version", async () => {
-      const remote = new MockRemote([makeDescriptor("my-plugin", "1.2.3", "my-plugin")]);
+      const remote = new MockRemote([
+        makeDescriptor("my-plugin", "1.2.3", "my-plugin"),
+      ]);
       const manager = new HttpPluginManager(
         [remote] as unknown as HttpManifestPluginRepository[],
         new MockLocal() as unknown as LocalFolderPluginRepository,
@@ -320,7 +375,9 @@ describe("HttpPluginManager", () => {
     });
 
     it("returns false when the requested version does not match the remote's current version", async () => {
-      const remote = new MockRemote([makeDescriptor("my-plugin", "1.2.3", "my-plugin")]);
+      const remote = new MockRemote([
+        makeDescriptor("my-plugin", "1.2.3", "my-plugin"),
+      ]);
       const manager = new HttpPluginManager(
         [remote] as unknown as HttpManifestPluginRepository[],
         new MockLocal() as unknown as LocalFolderPluginRepository,
@@ -366,7 +423,10 @@ describe("HttpPluginManager install and uninstall", () => {
         if (new URL(request.url).pathname.endsWith(".js")) {
           return new Response(BUNDLE_SOURCE);
         }
-        return new Response("Not Found", { status: 404, statusText: "Not Found" });
+        return new Response("Not Found", {
+          status: 404,
+          statusText: "Not Found",
+        });
       },
     });
     baseUrl = `http://localhost:${server.port}`;
@@ -385,7 +445,9 @@ describe("HttpPluginManager install and uninstall", () => {
         scope: "@scope",
         name: "dependent",
         version: "1.2.3",
-        dependencies: [{ scope: "@scope", name: "base", versionRange: "^1.0.0" }],
+        dependencies: [
+          { scope: "@scope", name: "base", versionRange: "^1.0.0" },
+        ],
       },
       {
         pluginId: `${baseUrl}/base.js`,
@@ -401,7 +463,12 @@ describe("HttpPluginManager install and uninstall", () => {
     const [dependent, base] = remotePlugins();
     const repo = new LocalFolderPluginRepository(tmpDir, MANIFEST_FILE);
     const manager = new HttpPluginManager(
-      [new MockRemote([dependent!, base!]) as unknown as HttpManifestPluginRepository],
+      [
+        new MockRemote([
+          dependent!,
+          base!,
+        ]) as unknown as HttpManifestPluginRepository,
+      ],
       repo,
     );
 
@@ -411,7 +478,9 @@ describe("HttpPluginManager install and uninstall", () => {
     const dependentPath = path.join(tmpDir, "scope__dependent@1.2.3.js");
     expect(await Bun.file(basePath).text()).toBe(BUNDLE_SOURCE);
     expect(await Bun.file(dependentPath).text()).toBe(BUNDLE_SOURCE);
-    expect(JSON.parse(await Bun.file(path.join(tmpDir, MANIFEST_FILE)).text())).toEqual([
+    expect(
+      JSON.parse(await Bun.file(path.join(tmpDir, MANIFEST_FILE)).text()),
+    ).toEqual([
       {
         pluginId: base!.pluginId,
         bundlePath: basePath,
@@ -428,11 +497,15 @@ describe("HttpPluginManager install and uninstall", () => {
         scope: "@scope",
         name: "dependent",
         version: "1.2.3",
-        dependencies: [{ scope: "@scope", name: "base", versionRange: "^1.0.0" }],
+        dependencies: [
+          { scope: "@scope", name: "base", versionRange: "^1.0.0" },
+        ],
       },
     ]);
 
-    await expect(manager.uninstall(base!.pluginId)).rejects.toThrow("depends on it");
+    await expect(manager.uninstall(base!.pluginId)).rejects.toThrow(
+      "depends on it",
+    );
     await manager.uninstall(dependent!.pluginId);
     expect(await Bun.file(dependentPath).exists()).toBeFalse();
     await manager.uninstall(base!.pluginId);
@@ -478,9 +551,16 @@ describe("HttpPluginManager install and uninstall", () => {
 
     it("records the original URLs and refuses to uninstall a dependency", async () => {
       const [dependent, base] = remotePlugins();
-      const target: InstallTarget = new IndexedDbPluginRepository({ databaseName: "manager-test" });
+      const target: InstallTarget = new IndexedDbPluginRepository({
+        databaseName: "manager-test",
+      });
       const manager = new HttpPluginManager(
-        [new MockRemote([dependent!, base!]) as unknown as HttpManifestPluginRepository],
+        [
+          new MockRemote([
+            dependent!,
+            base!,
+          ]) as unknown as HttpManifestPluginRepository,
+        ],
         target,
       );
 
@@ -493,7 +573,9 @@ describe("HttpPluginManager install and uninstall", () => {
         [dependent!.pluginId, dependent!.pluginId],
       ]);
 
-      await expect(manager.uninstall(base!.pluginId)).rejects.toThrow("depends on it");
+      await expect(manager.uninstall(base!.pluginId)).rejects.toThrow(
+        "depends on it",
+      );
       await manager.uninstall(dependent!.pluginId);
       await manager.uninstall(base!.pluginId);
       expect(await target.readManifest()).toEqual([]);

@@ -1,4 +1,12 @@
-import { afterEach, beforeEach, describe, expect, it, mock, spyOn } from "bun:test";
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  mock,
+  spyOn,
+} from "bun:test";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -76,7 +84,12 @@ describe("HttpManifestPluginRepository Tests", () => {
         cacheFolder: tmpDir,
       });
 
-      const results: { pluginId: string; name: string; version: string; scope?: string }[] = [];
+      const results: {
+        pluginId: string;
+        name: string;
+        version: string;
+        scope?: string;
+      }[] = [];
       for await (const d of repo.getPlugins()) {
         results.push(d);
       }
@@ -131,7 +144,9 @@ describe("HttpManifestPluginRepository Tests", () => {
         cacheFolder: tmpDir,
       });
 
-      expect(await repo.getPlugin("https://example.com/nonexistent.js")).toBeUndefined();
+      expect(
+        await repo.getPlugin("https://example.com/nonexistent.js"),
+      ).toBeUndefined();
     });
   });
 
@@ -218,7 +233,9 @@ describe("HttpManifestPluginRepository Tests", () => {
 // https://github.com/sigstore/sigstore-js/.github/workflows/release.yml. The tarball stands in
 // for an attested plugin bundle: verification passes, then import fails as it isn't a module.
 const FIXTURES = path.resolve(import.meta.dir, "../../fixtures/provenance");
-const POLICY: ProvenancePolicy = { allowedIdentities: [{ repository: "sigstore/sigstore-js" }] };
+const POLICY: ProvenancePolicy = {
+  allowedIdentities: [{ repository: "sigstore/sigstore-js" }],
+};
 
 describe("HttpManifestPluginRepository provenance Tests", () => {
   let attested: Uint8Array<ArrayBuffer>;
@@ -253,7 +270,9 @@ export default { extensionDescriptors: [{ extensionPoint: "ep1", factory: { crea
   }
 
   beforeEach(async () => {
-    attested = await Bun.file(path.join(FIXTURES, "sigstore-5.0.3.tgz")).bytes();
+    attested = await Bun.file(
+      path.join(FIXTURES, "sigstore-5.0.3.tgz"),
+    ).bytes();
     attestedSha256 = sha256(attested);
     bundle = await Bun.file(path.join(FIXTURES, "bundle.slsa.json")).json();
     requests = [];
@@ -308,12 +327,18 @@ export default { extensionDescriptors: [{ extensionPoint: "ep1", factory: { crea
     files["/new.sigstore.json"] = JSON.stringify(bundle);
     serveManifest([
       entry("old"),
-      entry("new", { sha256: "0".repeat(64), attestationUrl: `${base}/new.sigstore.json` }),
+      entry("new", {
+        sha256: "0".repeat(64),
+        attestationUrl: `${base}/new.sigstore.json`,
+      }),
     ]);
 
     const entries = await scan(repo());
 
-    expect(entries.map((e) => e.pluginId)).toEqual([`${base}/old.js`, `${base}/new.js`]);
+    expect(entries.map((e) => e.pluginId)).toEqual([
+      `${base}/old.js`,
+      `${base}/new.js`,
+    ]);
     expect(requests).not.toContain("/new.sigstore.json");
   });
 
@@ -332,50 +357,68 @@ export default { extensionDescriptors: [{ extensionPoint: "ep1", factory: { crea
 
     expect(warnings()).toEqual([]);
     expect(await Bun.file(cached).exists()).toBeTrue();
-    expect((await Bun.file(`${cached}.sha256`).text()).trim()).toEqual(attestedSha256);
+    expect((await Bun.file(`${cached}.sha256`).text()).trim()).toEqual(
+      attestedSha256,
+    );
 
     const second = repo(POLICY);
     await scan(second);
     await scan(second);
 
     expect(warnings()).toEqual([]);
-    expect(requests.filter((r) => r === "/attested.sigstore.json").length).toEqual(1);
+    expect(
+      requests.filter((r) => r === "/attested.sigstore.json").length,
+    ).toEqual(1);
   });
 
   it("accepts an attestations document where one of the bundles verifies", async () => {
     const other = structuredClone(bundle) as {
       dsseEnvelope: { signatures: Array<{ sig: string }> };
     };
-    other.dsseEnvelope.signatures[0]!.sig = Buffer.from("not a signature").toString("base64");
+    other.dsseEnvelope.signatures[0]!.sig =
+      Buffer.from("not a signature").toString("base64");
     files["/attested.js"] = attested;
     files["/attested.json"] = JSON.stringify({
       attestations: [{ bundle: other }, { bundle }],
     });
-    serveManifest([entry("attested", { attestationUrl: `${base}/attested.json` })]);
+    serveManifest([
+      entry("attested", { attestationUrl: `${base}/attested.json` }),
+    ]);
 
     await scan(repo(POLICY));
 
     expect(warnings()).toEqual([]);
-    expect(await Bun.file(path.join(tmpDir, "Test", "attested.js.sha256")).exists()).toBeTrue();
+    expect(
+      await Bun.file(path.join(tmpDir, "Test", "attested.js.sha256")).exists(),
+    ).toBeTrue();
   });
 
   it("refuses a cached bundle changed on disk without fetching the attestation again", async () => {
     files["/attested.js"] = attested;
     files["/attested.sigstore.json"] = JSON.stringify(bundle);
-    serveManifest([entry("attested", { attestationUrl: `${base}/attested.sigstore.json` })]);
+    serveManifest([
+      entry("attested", { attestationUrl: `${base}/attested.sigstore.json` }),
+    ]);
     const r = repo(POLICY);
     await scan(r);
     expect(warnings()).toEqual([]);
 
-    await Bun.write(path.join(tmpDir, "Test", "attested.js"), pluginSource("provTampered"));
+    await Bun.write(
+      path.join(tmpDir, "Test", "attested.js"),
+      pluginSource("provTampered"),
+    );
     const entries = await scan(r);
 
     expect(entries).toEqual([]);
     expect(warnings()).toEqual([
       `Plugin @test/attested from ${base}/attested.js refused: cached bundle sha256 does not match the verified sha256`,
     ]);
-    expect(requests.filter((p) => p === "/attested.sigstore.json").length).toEqual(1);
-    expect((globalThis as Record<string, unknown>)["provTampered"]).toBeUndefined();
+    expect(
+      requests.filter((p) => p === "/attested.sigstore.json").length,
+    ).toEqual(1);
+    expect(
+      (globalThis as Record<string, unknown>)["provTampered"],
+    ).toBeUndefined();
 
     let rejected: unknown;
     try {
@@ -402,12 +445,16 @@ export default { extensionDescriptors: [{ extensionPoint: "ep1", factory: { crea
       title: "a bundle whose sha256 differs from the manifest sha256",
       reason: "digest-mismatch",
       message: "bundle sha256 does not match the manifest sha256",
-      setup: () => ({ sha256: "0".repeat(64), attestationUrl: `${base}/p.sigstore.json` }),
+      setup: () => ({
+        sha256: "0".repeat(64),
+        attestationUrl: `${base}/p.sigstore.json`,
+      }),
     },
     {
       title: "a bundle whose sha256 differs from the attested digest",
       reason: "digest-mismatch",
-      message: "Artifact digest does not match the subject digest of the attestation",
+      message:
+        "Artifact digest does not match the subject digest of the attestation",
       setup: () => ({ attestationUrl: `${base}/p.sigstore.json` }),
     },
     {
@@ -418,7 +465,9 @@ export default { extensionDescriptors: [{ extensionPoint: "ep1", factory: { crea
         files["/p.js"] = attested;
         return { attestationUrl: `${base}/p.sigstore.json` };
       },
-      policy: { allowedIdentities: [{ repository: "flowscripter/example-plugin" }] },
+      policy: {
+        allowedIdentities: [{ repository: "flowscripter/example-plugin" }],
+      },
     },
     {
       title: "an entry without an attestation URL",
@@ -440,7 +489,10 @@ export default { extensionDescriptors: [{ extensionPoint: "ep1", factory: { crea
         const tampered = structuredClone(bundle) as {
           dsseEnvelope: { signatures: Array<{ sig: string }> };
         };
-        const sig = Buffer.from(tampered.dsseEnvelope.signatures[0]!.sig, "base64");
+        const sig = Buffer.from(
+          tampered.dsseEnvelope.signatures[0]!.sig,
+          "base64",
+        );
         sig[sig.length - 1] ^= 0xff;
         tampered.dsseEnvelope.signatures[0]!.sig = sig.toString("base64");
         files["/p.js"] = attested;
@@ -467,7 +519,9 @@ export default { extensionDescriptors: [{ extensionPoint: "ep1", factory: { crea
         `Plugin @test/p from ${base}/p.js refused: ${refusal.message}`,
       );
       expect((globalThis as Record<string, unknown>)[marker]).toBeUndefined();
-      expect(await Bun.file(path.join(tmpDir, "Test", "p.js")).exists()).toBeFalse();
+      expect(
+        await Bun.file(path.join(tmpDir, "Test", "p.js")).exists(),
+      ).toBeFalse();
 
       let rejected: unknown;
       try {

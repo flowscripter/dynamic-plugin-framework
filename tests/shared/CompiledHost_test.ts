@@ -21,7 +21,9 @@ async function run(cmd: string[], cwd: string): Promise<string> {
     proc.exited,
   ]);
   if (exitCode !== 0) {
-    throw new Error(`${cmd.join(" ")} exited with ${exitCode}\n${stdout}\n${stderr}`);
+    throw new Error(
+      `${cmd.join(" ")} exited with ${exitCode}\n${stdout}\n${stderr}`,
+    );
   }
   return stdout;
 }
@@ -35,11 +37,20 @@ describe("Compiled host executable Tests", () => {
   beforeAll(async () => {
     tempDir = await mkdtemp(path.join(os.tmpdir(), "compiled-host-"));
     const buildDir = path.join(tempDir, "build");
-    const packageDir = path.join(buildDir, "node_modules", ...SHARED_PACKAGE.split("/"));
+    const packageDir = path.join(
+      buildDir,
+      "node_modules",
+      ...SHARED_PACKAGE.split("/"),
+    );
     await mkdir(packageDir, { recursive: true });
     await Bun.write(
       path.join(packageDir, "package.json"),
-      JSON.stringify({ name: SHARED_PACKAGE, version: "1.2.0", type: "module", main: "index.js" }),
+      JSON.stringify({
+        name: SHARED_PACKAGE,
+        version: "1.2.0",
+        type: "module",
+        main: "index.js",
+      }),
     );
     await Bun.write(
       path.join(packageDir, "index.js"),
@@ -68,7 +79,9 @@ export default {
       ],
       buildDir,
     );
-    pluginBundle = await Bun.file(path.join(buildDir, "dist", "plugin.js")).text();
+    pluginBundle = await Bun.file(
+      path.join(buildDir, "dist", "plugin.js"),
+    ).text();
 
     await Bun.write(
       path.join(buildDir, "host.ts"),
@@ -89,9 +102,18 @@ if (result.isValidPlugin) {
 console.log(JSON.stringify({ isValidPlugin: result.isValidPlugin, error: result.error?.message, instanceOf }));
 `,
     );
-    hostExecutable = path.join(buildDir, process.platform === "win32" ? "host.exe" : "host");
+    hostExecutable = path.join(
+      buildDir,
+      process.platform === "win32" ? "host.exe" : "host",
+    );
     await run(
-      [process.execPath, "build", "host.ts", "--compile", `--outfile=${hostExecutable}`],
+      [
+        process.execPath,
+        "build",
+        "host.ts",
+        "--compile",
+        `--outfile=${hostExecutable}`,
+      ],
       buildDir,
     );
 
@@ -99,7 +121,9 @@ console.log(JSON.stringify({ isValidPlugin: result.isValidPlugin, error: result.
       port: 0,
       fetch: (req) =>
         new URL(req.url).pathname === "/plugin.js"
-          ? new Response(pluginBundle, { headers: { "content-type": "text/javascript" } })
+          ? new Response(pluginBundle, {
+              headers: { "content-type": "text/javascript" },
+            })
           : new Response("not found", { status: 404 }),
     });
   }, BUILD_TIMEOUT_MS);
@@ -113,14 +137,21 @@ console.log(JSON.stringify({ isValidPlugin: result.isValidPlugin, error: result.
     const cacheDir = path.join(tempDir, "fetched", cacheName);
     await mkdir(cacheDir, { recursive: true });
     const stdout = await run(
-      [hostExecutable, `http://localhost:${server.port}/plugin.js`, cacheDir, mode],
+      [
+        hostExecutable,
+        `http://localhost:${server.port}/plugin.js`,
+        cacheDir,
+        mode,
+      ],
       cacheDir,
     );
     return JSON.parse(stdout.trim()) as HostOutput;
   }
 
   test("Bundle keeps the shared package as a bare import", () => {
-    const imports = new Bun.Transpiler({ loader: "js" }).scanImports(pluginBundle);
+    const imports = new Bun.Transpiler({ loader: "js" }).scanImports(
+      pluginBundle,
+    );
     expect(imports.map((i) => i.path)).toContain(SHARED_PACKAGE);
   });
 

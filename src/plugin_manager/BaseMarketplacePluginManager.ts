@@ -74,7 +74,9 @@ export default abstract class BaseMarketplacePluginManager<
     }
   }
 
-  public search(query: Readonly<SearchQuery>): AsyncIterable<Readonly<VersionedPluginDescriptor>> {
+  public search(
+    query: Readonly<SearchQuery>,
+  ): AsyncIterable<Readonly<VersionedPluginDescriptor>> {
     return this.searchAsyncIterable(query);
   }
 
@@ -85,10 +87,16 @@ export default abstract class BaseMarketplacePluginManager<
 
   public abstract uninstall(pluginId: string): Promise<void>;
 
-  public async checkAvailable(pluginId: string, version?: string): Promise<boolean> {
+  public async checkAvailable(
+    pluginId: string,
+    version?: string,
+  ): Promise<boolean> {
     for (const remote of this.remotes) {
       const descriptor = await remote.getPlugin(pluginId, version);
-      if (descriptor && (version === undefined || descriptor.version === version)) {
+      if (
+        descriptor &&
+        (version === undefined || descriptor.version === version)
+      ) {
         return true;
       }
     }
@@ -97,14 +105,23 @@ export default abstract class BaseMarketplacePluginManager<
 
   private async *checkForUpdatesIterable(
     remote: VersionedPluginRepository,
-  ): AsyncIterable<{ descriptor: Readonly<VersionedPluginDescriptor>; availableVersion: string }> {
+  ): AsyncIterable<{
+    descriptor: Readonly<VersionedPluginDescriptor>;
+    availableVersion: string;
+  }> {
     for await (const localPlugin of this.local.getPlugins()) {
       const localId = localPlugin.scope
         ? `${localPlugin.scope}/${localPlugin.name}`
         : localPlugin.name;
       const remotePlugin = await remote.getPlugin(localId);
-      if (remotePlugin && semver.gt(remotePlugin.version, localPlugin.version)) {
-        yield { descriptor: remotePlugin, availableVersion: remotePlugin.version };
+      if (
+        remotePlugin &&
+        semver.gt(remotePlugin.version, localPlugin.version)
+      ) {
+        yield {
+          descriptor: remotePlugin,
+          availableVersion: remotePlugin.version,
+        };
       }
     }
   }
@@ -113,9 +130,10 @@ export default abstract class BaseMarketplacePluginManager<
     return this.local.getPlugins();
   }
 
-  public checkForUpdates(
-    remote?: VersionedPluginRepository,
-  ): AsyncIterable<{ descriptor: Readonly<VersionedPluginDescriptor>; availableVersion: string }> {
+  public checkForUpdates(remote?: VersionedPluginRepository): AsyncIterable<{
+    descriptor: Readonly<VersionedPluginDescriptor>;
+    availableVersion: string;
+  }> {
     const r = remote ?? this.remotes[0];
     if (!r) {
       throw new Error("No remote repository configured");
@@ -131,11 +149,16 @@ export default abstract class BaseMarketplacePluginManager<
     return this.pluginManager.refresh();
   }
 
-  public getRegisteredExtensions(extensionPoint: string): Promise<ReadonlyArray<ExtensionInfo>> {
+  public getRegisteredExtensions(
+    extensionPoint: string,
+  ): Promise<ReadonlyArray<ExtensionInfo>> {
     return this.pluginManager.getRegisteredExtensions(extensionPoint);
   }
 
-  public instantiate(extensionHandle: string, hostData?: Map<string, string>): Promise<unknown> {
+  public instantiate(
+    extensionHandle: string,
+    hostData?: Map<string, string>,
+  ): Promise<unknown> {
     return this.pluginManager.instantiate(extensionHandle, hostData);
   }
 }

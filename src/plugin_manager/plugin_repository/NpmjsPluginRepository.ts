@@ -53,7 +53,11 @@ interface NpmSearchResult {
 
 interface NpmPackageMeta {
   extensionPoints?: string[];
-  pluginDependencies?: Array<{ scope?: string; name: string; versionRange: string }>;
+  pluginDependencies?: Array<{
+    scope?: string;
+    name: string;
+    versionRange: string;
+  }>;
   pluginData?: Record<string, string>;
 }
 
@@ -79,7 +83,9 @@ export interface NpmjsPluginRepositoryConfig {
  * Note: extensions cannot be instantiated directly from this repository — plugins must first be
  * installed locally via {@link NpmPluginInstaller}.
  */
-export default class NpmjsPluginRepository implements MarketplacePluginRepository, FetchCapable {
+export default class NpmjsPluginRepository
+  implements MarketplacePluginRepository, FetchCapable
+{
   public readonly name: string;
   public readonly description?: string;
   public readonly author?: string;
@@ -103,8 +109,13 @@ export default class NpmjsPluginRepository implements MarketplacePluginRepositor
     username,
     password,
   }: NpmjsPluginRepositoryConfig) {
-    if (authToken !== undefined && (username !== undefined || password !== undefined)) {
-      throw new Error("Cannot specify both authToken and username/password auth");
+    if (
+      authToken !== undefined &&
+      (username !== undefined || password !== undefined)
+    ) {
+      throw new Error(
+        "Cannot specify both authToken and username/password auth",
+      );
     }
     this.name = name;
     this.description = description;
@@ -132,7 +143,10 @@ export default class NpmjsPluginRepository implements MarketplacePluginRepositor
     return headers;
   }
 
-  private parsePackageName(packageName: string): { scope: string | undefined; shortName: string } {
+  private parsePackageName(packageName: string): {
+    scope: string | undefined;
+    shortName: string;
+  } {
     if (packageName.startsWith("@")) {
       const slash = packageName.indexOf("/");
       if (slash !== -1) {
@@ -150,7 +164,8 @@ export default class NpmjsPluginRepository implements MarketplacePluginRepositor
     if (cached) return cached;
 
     const doc = await this.fetchPackageDoc(packageName);
-    const meta = (doc?.[this.packageJsonNamespace] as NpmPackageMeta | undefined) ?? {};
+    const meta =
+      (doc?.[this.packageJsonNamespace] as NpmPackageMeta | undefined) ?? {};
     this.metaCache.set(packageName, meta);
     return meta;
   }
@@ -182,16 +197,23 @@ export default class NpmjsPluginRepository implements MarketplacePluginRepositor
    * @throws ProvenanceError if the version, its sha512 integrity or its provenance attestation
    * can't be found or fetched.
    */
-  public async getProvenance(name: string, version?: string): Promise<NpmProvenance> {
+  public async getProvenance(
+    name: string,
+    version?: string,
+  ): Promise<NpmProvenance> {
     const label = `${name}@${version ?? "latest"}`;
     let doc: Record<string, unknown> | undefined;
     try {
       doc = await this.fetchPackageDoc(name, version);
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
-      throw new ProvenanceError("fetch-failure", `failed to fetch ${label}: ${message}`, {
-        cause: err,
-      });
+      throw new ProvenanceError(
+        "fetch-failure",
+        `failed to fetch ${label}: ${message}`,
+        {
+          cause: err,
+        },
+      );
     }
     if (doc === undefined) {
       throw new ProvenanceError(
@@ -200,13 +222,17 @@ export default class NpmjsPluginRepository implements MarketplacePluginRepositor
       );
     }
     const exactVersion = doc["version"];
-    const integrity = (doc["dist"] as { integrity?: unknown } | undefined)?.integrity;
+    const integrity = (doc["dist"] as { integrity?: unknown } | undefined)
+      ?.integrity;
     if (
       typeof exactVersion !== "string" ||
       typeof integrity !== "string" ||
       !integrity.startsWith("sha512-")
     ) {
-      throw new ProvenanceError("missing-attestation", `${label} has no sha512 dist.integrity`);
+      throw new ProvenanceError(
+        "missing-attestation",
+        `${label} has no sha512 dist.integrity`,
+      );
     }
     const sha512 = Array.from(atob(integrity.slice("sha512-".length)), (c) =>
       c.charCodeAt(0).toString(16).padStart(2, "0"),
@@ -216,7 +242,9 @@ export default class NpmjsPluginRepository implements MarketplacePluginRepositor
     let response: Response;
     let body: unknown;
     try {
-      response = await this.fetchFn(attestationsUrl, { headers: this.buildHeaders() });
+      response = await this.fetchFn(attestationsUrl, {
+        headers: this.buildHeaders(),
+      });
       body = response.ok ? await response.json() : undefined;
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
@@ -250,7 +278,12 @@ export default class NpmjsPluginRepository implements MarketplacePluginRepositor
         `${name}@${exactVersion} has no SLSA provenance attestation`,
       );
     }
-    return { version: exactVersion, integrity, sha512, attestation: entry.bundle };
+    return {
+      version: exactVersion,
+      integrity,
+      sha512,
+      attestation: entry.bundle,
+    };
   }
 
   private async *searchAsyncIterable(
@@ -288,7 +321,9 @@ export default class NpmjsPluginRepository implements MarketplacePluginRepositor
       yield {
         pluginId: pkg.name,
         extensionPoints: meta.extensionPoints ?? [],
-        pluginData: meta.pluginData ? new Map(Object.entries(meta.pluginData)) : undefined,
+        pluginData: meta.pluginData
+          ? new Map(Object.entries(meta.pluginData))
+          : undefined,
         scope,
         name: shortName,
         version: pkg.version,
@@ -297,7 +332,9 @@ export default class NpmjsPluginRepository implements MarketplacePluginRepositor
     }
   }
 
-  public search(query: Readonly<SearchQuery>): AsyncIterable<Readonly<VersionedPluginDescriptor>> {
+  public search(
+    query: Readonly<SearchQuery>,
+  ): AsyncIterable<Readonly<VersionedPluginDescriptor>> {
     return this.searchAsyncIterable(query as NpmSearchQuery);
   }
 
@@ -315,7 +352,8 @@ export default class NpmjsPluginRepository implements MarketplacePluginRepositor
     const keywords = doc["keywords"] as string[] | undefined;
     if (!keywords?.includes(this.packageJsonNamespace)) return undefined;
 
-    const meta = (doc[this.packageJsonNamespace] as NpmPackageMeta | undefined) ?? {};
+    const meta =
+      (doc[this.packageJsonNamespace] as NpmPackageMeta | undefined) ?? {};
     if (!meta.extensionPoints?.length) return undefined;
 
     this.metaCache.set(pluginId, meta);
@@ -324,7 +362,9 @@ export default class NpmjsPluginRepository implements MarketplacePluginRepositor
     return {
       pluginId,
       extensionPoints: meta.extensionPoints ?? [],
-      pluginData: meta.pluginData ? new Map(Object.entries(meta.pluginData)) : undefined,
+      pluginData: meta.pluginData
+        ? new Map(Object.entries(meta.pluginData))
+        : undefined,
       scope,
       name: shortName,
       version: doc["version"] as string,
@@ -346,7 +386,9 @@ export default class NpmjsPluginRepository implements MarketplacePluginRepositor
     }
   }
 
-  public scanForExtensions(extensionPoint: string): AsyncIterable<Readonly<ExtensionEntry>> {
+  public scanForExtensions(
+    extensionPoint: string,
+  ): AsyncIterable<Readonly<ExtensionEntry>> {
     return this.scanForExtensionsAsyncIterable(extensionPoint);
   }
 

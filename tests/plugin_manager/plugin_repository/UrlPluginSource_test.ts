@@ -4,17 +4,25 @@ import UrlPluginSource from "../../../src/plugin_manager/plugin_repository/UrlPl
 
 const PLUGIN_1_URL =
   "file://" +
-  path.join(path.dirname(Bun.fileURLToPath(import.meta.url)), "../../fixtures/ValidPlugin1.ts");
+  path.join(
+    path.dirname(Bun.fileURLToPath(import.meta.url)),
+    "../../fixtures/ValidPlugin1.ts",
+  );
 
 const INVALID_PLUGIN_URL =
   "file://" +
-  path.join(path.dirname(Bun.fileURLToPath(import.meta.url)), "../../fixtures/InvalidPlugin1.ts");
+  path.join(
+    path.dirname(Bun.fileURLToPath(import.meta.url)),
+    "../../fixtures/InvalidPlugin1.ts",
+  );
 
 describe("UrlPluginSource Tests", () => {
   test("Throws on invalid plugin", async () => {
     const urlPluginSource = new UrlPluginSource();
 
-    await expect(urlPluginSource.loadPlugin(new URL(INVALID_PLUGIN_URL))).rejects.toThrow();
+    await expect(
+      urlPluginSource.loadPlugin(new URL(INVALID_PLUGIN_URL)),
+    ).rejects.toThrow();
   });
 
   test("Loads a plugin", async () => {

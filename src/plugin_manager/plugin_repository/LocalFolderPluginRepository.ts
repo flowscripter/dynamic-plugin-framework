@@ -44,7 +44,9 @@ export default class LocalFolderPluginRepository implements InstallTarget {
     const bundleUrl = descriptor.pluginId;
     const response = await fetchFn(bundleUrl);
     if (!response.ok) {
-      throw new Error(`Failed to fetch bundle from ${bundleUrl}: ${response.statusText}`);
+      throw new Error(
+        `Failed to fetch bundle from ${bundleUrl}: ${response.statusText}`,
+      );
     }
 
     const safeName = descriptor.scope
@@ -72,7 +74,9 @@ export default class LocalFolderPluginRepository implements InstallTarget {
     return {
       pluginId: entry.pluginId,
       extensionPoints: entry.extensionPoints,
-      pluginData: entry.pluginData ? new Map(Object.entries(entry.pluginData)) : undefined,
+      pluginData: entry.pluginData
+        ? new Map(Object.entries(entry.pluginData))
+        : undefined,
       scope: entry.scope,
       name: entry.name,
       version: entry.version,
@@ -120,14 +124,18 @@ export default class LocalFolderPluginRepository implements InstallTarget {
           pluginId: entry.pluginId,
           extensionId: `${i}`,
           extensionPoint,
-          pluginData: entry.pluginData ? new Map(Object.entries(entry.pluginData)) : undefined,
+          pluginData: entry.pluginData
+            ? new Map(Object.entries(entry.pluginData))
+            : undefined,
           extensionData: ed.extensionData,
         };
       }
     }
   }
 
-  public scanForExtensions(extensionPoint: string): AsyncIterable<Readonly<ExtensionEntry>> {
+  public scanForExtensions(
+    extensionPoint: string,
+  ): AsyncIterable<Readonly<ExtensionEntry>> {
     return this.scanForExtensionsAsyncIterable(extensionPoint);
   }
 
@@ -137,11 +145,15 @@ export default class LocalFolderPluginRepository implements InstallTarget {
     const entries = await this.readManifest();
     const entry = entries.find((e) => e.pluginId === extensionEntry.pluginId);
     if (!entry) {
-      return Promise.reject(new Error(`Plugin ID ${extensionEntry.pluginId} is unknown`));
+      return Promise.reject(
+        new Error(`Plugin ID ${extensionEntry.pluginId} is unknown`),
+      );
     }
     const result = await loadPlugin(entry.bundlePath);
     if (!result.isValidPlugin || !result.plugin) {
-      return Promise.reject(new Error(`Failed to load plugin from ${entry.bundlePath}`));
+      return Promise.reject(
+        new Error(`Failed to load plugin from ${entry.bundlePath}`),
+      );
     }
     const extensionId = parseInt(extensionEntry.extensionId);
     if (
@@ -149,7 +161,9 @@ export default class LocalFolderPluginRepository implements InstallTarget {
       extensionId < 0 ||
       extensionId >= result.plugin.extensionDescriptors.length
     ) {
-      return Promise.reject(new Error(`Extension ID ${extensionEntry.extensionId} is unknown`));
+      return Promise.reject(
+        new Error(`Extension ID ${extensionEntry.extensionId} is unknown`),
+      );
     }
     return result.plugin.extensionDescriptors[extensionId]!;
   }

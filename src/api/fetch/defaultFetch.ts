@@ -32,7 +32,9 @@ const defaultFetch: FetchInterface["fetch"] = async (input, init) => {
   }
 
   const timer = setTimeout(() => {
-    controller.abort(new DOMException("The operation timed out.", "TimeoutError"));
+    controller.abort(
+      new DOMException("The operation timed out.", "TimeoutError"),
+    );
   }, init?.timeoutMs ?? DEFAULT_FETCH_TIMEOUT_MS);
 
   try {

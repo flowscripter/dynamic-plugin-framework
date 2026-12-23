@@ -46,10 +46,15 @@ describe("LocalFolderPluginRepository Tests", () => {
           version: "2.0.0",
         },
       ];
-      await Bun.write(path.join(tmpDir, MANIFEST_FILE), JSON.stringify(entries));
+      await Bun.write(
+        path.join(tmpDir, MANIFEST_FILE),
+        JSON.stringify(entries),
+      );
 
       const repo = new LocalFolderPluginRepository(tmpDir, MANIFEST_FILE);
-      const results: Awaited<ReturnType<typeof repo.getPlugins>> extends AsyncIterable<infer T>
+      const results: Awaited<
+        ReturnType<typeof repo.getPlugins>
+      > extends AsyncIterable<infer T>
         ? T[]
         : never[] = [];
       for await (const d of repo.getPlugins()) {
@@ -84,7 +89,10 @@ describe("LocalFolderPluginRepository Tests", () => {
           version: "1.0.0",
         },
       ];
-      await Bun.write(path.join(tmpDir, MANIFEST_FILE), JSON.stringify(entries));
+      await Bun.write(
+        path.join(tmpDir, MANIFEST_FILE),
+        JSON.stringify(entries),
+      );
 
       const repo = new LocalFolderPluginRepository(tmpDir, MANIFEST_FILE);
       const ids: string[] = [];
@@ -107,7 +115,10 @@ describe("LocalFolderPluginRepository Tests", () => {
           scope: "@myscope",
         },
       ];
-      await Bun.write(path.join(tmpDir, MANIFEST_FILE), JSON.stringify(entries));
+      await Bun.write(
+        path.join(tmpDir, MANIFEST_FILE),
+        JSON.stringify(entries),
+      );
 
       const repo = new LocalFolderPluginRepository(tmpDir, MANIFEST_FILE);
       const result = await repo.getPlugin("plugin-a");
@@ -132,7 +143,10 @@ describe("LocalFolderPluginRepository Tests", () => {
           version: "1.0.0",
         },
       ];
-      await Bun.write(path.join(tmpDir, MANIFEST_FILE), JSON.stringify(entries));
+      await Bun.write(
+        path.join(tmpDir, MANIFEST_FILE),
+        JSON.stringify(entries),
+      );
 
       const repo = new LocalFolderPluginRepository(tmpDir, MANIFEST_FILE);
       expect(await repo.getPlugin("plugin-unknown")).toBeUndefined();
@@ -150,7 +164,10 @@ describe("LocalFolderPluginRepository Tests", () => {
           version: "1.0.0",
         },
       ];
-      await Bun.write(path.join(tmpDir, MANIFEST_FILE), JSON.stringify(entries));
+      await Bun.write(
+        path.join(tmpDir, MANIFEST_FILE),
+        JSON.stringify(entries),
+      );
 
       const repo = new LocalFolderPluginRepository(tmpDir, MANIFEST_FILE);
       await expect(
@@ -183,7 +200,10 @@ describe("LocalFolderPluginRepository Tests", () => {
           version: "1.0.0",
         },
       ];
-      await Bun.write(path.join(tmpDir, MANIFEST_FILE), JSON.stringify(entries));
+      await Bun.write(
+        path.join(tmpDir, MANIFEST_FILE),
+        JSON.stringify(entries),
+      );
 
       const repo = new LocalFolderPluginRepository(tmpDir, MANIFEST_FILE);
       const results: unknown[] = [];

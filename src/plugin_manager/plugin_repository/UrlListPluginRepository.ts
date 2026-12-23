@@ -21,11 +21,20 @@ export default class UrlListPluginRepository implements PluginRepository {
    * @throws *Error* if the URL set contains a non-valid URL.
    */
   public constructor(
-    private readonly urlsAndExtensionPoints: Set<{ url: string; extensionPoints: string[] }>,
-    private readonly cacheFolder: string = path.join(os.homedir(), ".flowscripter", "plugin"),
+    private readonly urlsAndExtensionPoints: Set<{
+      url: string;
+      extensionPoints: string[];
+    }>,
+    private readonly cacheFolder: string = path.join(
+      os.homedir(),
+      ".flowscripter",
+      "plugin",
+    ),
   ) {
     if (!urlsAndExtensionPoints || urlsAndExtensionPoints.size === 0) {
-      throw new Error(`Undefined or empty set of URL and extension points provided`);
+      throw new Error(
+        `Undefined or empty set of URL and extension points provided`,
+      );
     }
     this.urlsAndExtensionPoints.forEach((urlAndExtensionPoint) => {
       try {
@@ -48,9 +57,13 @@ export default class UrlListPluginRepository implements PluginRepository {
 
   private async *getPluginsAsyncIterable(): AsyncIterable<PluginDescriptor> {
     for await (const urlAndExtensionPoints of this.urlsAndExtensionPoints) {
-      const plugin = await this.pluginSource.loadPlugin(new URL(urlAndExtensionPoints.url));
+      const plugin = await this.pluginSource.loadPlugin(
+        new URL(urlAndExtensionPoints.url),
+      );
       if (plugin) {
-        const extensionPoints = plugin.extensionDescriptors.map((ed) => ed.extensionPoint);
+        const extensionPoints = plugin.extensionDescriptors.map(
+          (ed) => ed.extensionPoint,
+        );
         const unique = [...new Set(extensionPoints)];
         yield {
           pluginId: urlAndExtensionPoints.url,
@@ -73,7 +86,9 @@ export default class UrlListPluginRepository implements PluginRepository {
       if (!urlAndExtensionPoints.extensionPoints.includes(extensionPoint)) {
         continue;
       }
-      const plugin = await this.pluginSource.loadPlugin(new URL(urlAndExtensionPoints.url));
+      const plugin = await this.pluginSource.loadPlugin(
+        new URL(urlAndExtensionPoints.url),
+      );
 
       if (plugin) {
         // Once we have loaded the plugin, double check on the extension points in the plugin
@@ -96,7 +111,9 @@ export default class UrlListPluginRepository implements PluginRepository {
     }
   }
 
-  public scanForExtensions(extensionPoint: string): AsyncIterable<ExtensionEntry> {
+  public scanForExtensions(
+    extensionPoint: string,
+  ): AsyncIterable<ExtensionEntry> {
     return this.getExtensionEntryAsyncIterable(extensionPoint);
   }
 
@@ -108,7 +125,9 @@ export default class UrlListPluginRepository implements PluginRepository {
   public async getExtensionDescriptorFromExtensionEntry(
     extensionEntry: ExtensionEntry,
   ): Promise<Readonly<ExtensionDescriptor>> {
-    const plugin = await this.pluginSource.loadPlugin(new URL(extensionEntry.pluginId));
+    const plugin = await this.pluginSource.loadPlugin(
+      new URL(extensionEntry.pluginId),
+    );
 
     if (!plugin) {
       return Promise.reject(`Plugin ID ${extensionEntry.pluginId} is unknown`);
@@ -119,11 +138,15 @@ export default class UrlListPluginRepository implements PluginRepository {
     try {
       extensionId = parseInt(extensionEntry.extensionId);
     } catch {
-      return Promise.reject(`Extension ID ${extensionEntry.extensionId} is unknown`);
+      return Promise.reject(
+        `Extension ID ${extensionEntry.extensionId} is unknown`,
+      );
     }
 
     if (extensionId < 0 || extensionId >= plugin.extensionDescriptors.length) {
-      return Promise.reject(`Extension ID ${extensionEntry.extensionId} is unknown`);
+      return Promise.reject(
+        `Extension ID ${extensionEntry.extensionId} is unknown`,
+      );
     }
 
     return Promise.resolve(plugin.extensionDescriptors[extensionId]!);

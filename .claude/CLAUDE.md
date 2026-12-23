@@ -19,10 +19,13 @@ bun test
 bun run test:browser
 
 # Format (auto-fixes in place)
-bunx oxfmt
+bun fmt
 
-# Lint
-bunx oxlint index.ts plugin.ts src/ tests/
+# Format check
+bun fmt --check
+
+# Lint (warnings fail the check)
+bun lint --max-warnings=0 index.ts plugin.ts src/ tests/
 
 # Generate HTML API docs
 bunx typedoc --readme none index.ts

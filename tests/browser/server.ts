@@ -5,7 +5,10 @@ const origin = `http://localhost:${port}`;
 const testsDir = path.resolve(import.meta.dir, "..");
 
 async function buildModule(entrypoint: string): Promise<string> {
-  const result = await Bun.build({ entrypoints: [entrypoint], target: "browser" });
+  const result = await Bun.build({
+    entrypoints: [entrypoint],
+    target: "browser",
+  });
   if (!result.success) {
     throw new AggregateError(result.logs, `Failed to build ${entrypoint}`);
   }
@@ -13,8 +16,12 @@ async function buildModule(entrypoint: string): Promise<string> {
 }
 
 const harness = await buildModule(path.join(testsDir, "browser", "harness.ts"));
-const plugin1 = await buildModule(path.join(testsDir, "fixtures", "ValidPlugin1.ts"));
-const plugin2 = await buildModule(path.join(testsDir, "fixtures", "ValidPlugin2.ts"));
+const plugin1 = await buildModule(
+  path.join(testsDir, "fixtures", "ValidPlugin1.ts"),
+);
+const plugin2 = await buildModule(
+  path.join(testsDir, "fixtures", "ValidPlugin2.ts"),
+);
 
 const PAGE = `<!DOCTYPE html>
 <html>
@@ -74,11 +81,18 @@ Bun.serve({
       case "/plugins/plugin2.js":
         return respond(plugin2, JS);
       case "/manifest.json":
-        return Response.json(manifest(url.searchParams.get("token") ?? "none"), {
-          headers: { "Cache-Control": "no-store" },
-        });
+        return Response.json(
+          manifest(url.searchParams.get("token") ?? "none"),
+          {
+            headers: { "Cache-Control": "no-store" },
+          },
+        );
     }
-    if (parts[1] === "vanishing" && parts[3] === "plugin.js" && !vanished.has(parts[2]!)) {
+    if (
+      parts[1] === "vanishing" &&
+      parts[3] === "plugin.js" &&
+      !vanished.has(parts[2]!)
+    ) {
       return respond(plugin1, JS);
     }
     if (parts[1] === "vanish" && parts[2]) {

@@ -36,9 +36,9 @@ describe("Browser bundle", () => {
   });
 
   test("no default import of node:os is left in src/", async () => {
-    const files = (await readdir(path.join(ROOT, "src"), { recursive: true })).filter((f) =>
-      f.endsWith(".ts"),
-    );
+    const files = (
+      await readdir(path.join(ROOT, "src"), { recursive: true })
+    ).filter((f) => f.endsWith(".ts"));
     expect(files.length).toBeGreaterThan(0);
     const offenders: string[] = [];
     for (const file of files) {

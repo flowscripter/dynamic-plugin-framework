@@ -14,7 +14,8 @@ import IndexedDbPluginRepository from "../../../src/plugin_manager/plugin_reposi
 import type { ManifestEntry } from "../../../src/plugin_manager/plugin_repository/InstallTarget.ts";
 import type VersionedPluginDescriptor from "../../../src/api/plugin_repository/VersionedPluginDescriptor.ts";
 
-const FIXTURE_URL = new URL("../../fixtures/ValidPlugin1.ts", import.meta.url).href;
+const FIXTURE_URL = new URL("../../fixtures/ValidPlugin1.ts", import.meta.url)
+  .href;
 
 let server: ReturnType<typeof Bun.serve>;
 let baseUrl: string;
@@ -27,7 +28,10 @@ beforeAll(() => {
       if (pathname === "/plugin.js") {
         return new Response("export default { extensionDescriptors: [] };");
       }
-      return new Response("Not Found", { status: 404, statusText: "Not Found" });
+      return new Response("Not Found", {
+        status: 404,
+        statusText: "Not Found",
+      });
     },
   });
   baseUrl = `http://localhost:${server.port}`;
@@ -50,7 +54,12 @@ function makeEntry(pluginId: string, bundlePath = pluginId): ManifestEntry {
 }
 
 function makeDescriptor(pluginId: string): VersionedPluginDescriptor {
-  return { pluginId, extensionPoints: ["foo"], name: "plugin1", version: "1.0.0" };
+  return {
+    pluginId,
+    extensionPoints: ["foo"],
+    name: "plugin1",
+    version: "1.0.0",
+  };
 }
 
 let databaseCount = 0;
@@ -79,18 +88,24 @@ describe("IndexedDbPluginRepository", () => {
     });
 
     test("defaults the database name", () => {
-      expect(new IndexedDbPluginRepository().databaseName).toBe("flowscripter-plugins");
+      expect(new IndexedDbPluginRepository().databaseName).toBe(
+        "flowscripter-plugins",
+      );
     });
 
     test("starts with an empty manifest", async () => {
-      const repo = new IndexedDbPluginRepository({ databaseName: newDatabaseName() });
+      const repo = new IndexedDbPluginRepository({
+        databaseName: newDatabaseName(),
+      });
       expect(await repo.readManifest()).toEqual([]);
     });
 
     test("records persist across instances on the same database name", async () => {
       const databaseName = newDatabaseName();
       const entry = makeEntry(`${baseUrl}/plugin.js`);
-      await new IndexedDbPluginRepository({ databaseName }).writeManifest([entry]);
+      await new IndexedDbPluginRepository({ databaseName }).writeManifest([
+        entry,
+      ]);
 
       const repo = new IndexedDbPluginRepository({ databaseName });
       expect(await repo.readManifest()).toEqual([entry]);
@@ -111,14 +126,18 @@ describe("IndexedDbPluginRepository", () => {
     });
 
     test("writeManifest replaces all records", async () => {
-      const repo = new IndexedDbPluginRepository({ databaseName: newDatabaseName() });
+      const repo = new IndexedDbPluginRepository({
+        databaseName: newDatabaseName(),
+      });
       await repo.writeManifest([makeEntry("a"), makeEntry("b")]);
       await repo.writeManifest([makeEntry("b")]);
       expect((await repo.readManifest()).map((e) => e.pluginId)).toEqual(["b"]);
     });
 
     test("storeBundle checks the URL and returns it unchanged", async () => {
-      const repo = new IndexedDbPluginRepository({ databaseName: newDatabaseName() });
+      const repo = new IndexedDbPluginRepository({
+        databaseName: newDatabaseName(),
+      });
       const fetched: string[] = [];
       const fetchFn = (input: string) => {
         fetched.push(input);
@@ -130,11 +149,15 @@ describe("IndexedDbPluginRepository", () => {
 
       await expect(
         repo.storeBundle(makeDescriptor(`${baseUrl}/missing.js`), fetchFn),
-      ).rejects.toThrow(`Failed to fetch bundle from ${baseUrl}/missing.js: Not Found`);
+      ).rejects.toThrow(
+        `Failed to fetch bundle from ${baseUrl}/missing.js: Not Found`,
+      );
     });
 
     test("removeBundle does nothing", async () => {
-      const repo = new IndexedDbPluginRepository({ databaseName: newDatabaseName() });
+      const repo = new IndexedDbPluginRepository({
+        databaseName: newDatabaseName(),
+      });
       const entry = makeEntry(`${baseUrl}/plugin.js`);
       await repo.writeManifest([entry]);
       await repo.removeBundle(entry);
@@ -142,7 +165,9 @@ describe("IndexedDbPluginRepository", () => {
     });
 
     test("scans and loads an installed plugin from its bundle path", async () => {
-      const repo = new IndexedDbPluginRepository({ databaseName: newDatabaseName() });
+      const repo = new IndexedDbPluginRepository({
+        databaseName: newDatabaseName(),
+      });
       await repo.writeManifest([makeEntry("plugin1", FIXTURE_URL)]);
 
       const entries = [];
@@ -157,14 +182,22 @@ describe("IndexedDbPluginRepository", () => {
         throw new Error("unexpected extension");
       }
 
-      const descriptor = await repo.getExtensionDescriptorFromExtensionEntry(entries[0]!);
+      const descriptor = await repo.getExtensionDescriptorFromExtensionEntry(
+        entries[0]!,
+      );
       expect(descriptor.extensionPoint).toBe("foo");
 
       await expect(
-        repo.getExtensionDescriptorFromExtensionEntry({ ...entries[0]!, extensionId: "5" }),
+        repo.getExtensionDescriptorFromExtensionEntry({
+          ...entries[0]!,
+          extensionId: "5",
+        }),
       ).rejects.toThrow("Extension ID 5 is unknown");
       await expect(
-        repo.getExtensionDescriptorFromExtensionEntry({ ...entries[0]!, pluginId: "nope" }),
+        repo.getExtensionDescriptorFromExtensionEntry({
+          ...entries[0]!,
+          pluginId: "nope",
+        }),
       ).rejects.toThrow("Plugin ID nope is unknown");
     });
 
@@ -180,7 +213,9 @@ describe("IndexedDbPluginRepository", () => {
       });
 
       test("an entry whose URL no longer serves stays listed and fails to load", async () => {
-        const repo = new IndexedDbPluginRepository({ databaseName: newDatabaseName() });
+        const repo = new IndexedDbPluginRepository({
+          databaseName: newDatabaseName(),
+        });
         const url = `${baseUrl}/gone.js`;
         await repo.writeManifest([makeEntry(url)]);
 

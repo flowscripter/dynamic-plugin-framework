@@ -63,7 +63,10 @@ async function pumpToStderr(stream: ReadableStream<Uint8Array>): Promise<void> {
  * {@link setSpawn} has been called.
  */
 export default class NpmPluginManager
-  extends BaseMarketplacePluginManager<NpmjsPluginRepository, NpmPluginRepository>
+  extends BaseMarketplacePluginManager<
+    NpmjsPluginRepository,
+    NpmPluginRepository
+  >
   implements SpawnCapable
 {
   private readonly configuredInstallCommand: string | undefined;
@@ -122,9 +125,11 @@ export default class NpmPluginManager
    * available on `PATH`.
    */
   private getInstallCommand(): string {
-    if (this.resolvedInstallCommand !== undefined) return this.resolvedInstallCommand;
+    if (this.resolvedInstallCommand !== undefined)
+      return this.resolvedInstallCommand;
     const command =
-      this.configuredInstallCommand ?? NpmPluginManager.resolveDefaultInstallCommand();
+      this.configuredInstallCommand ??
+      NpmPluginManager.resolveDefaultInstallCommand();
     const binary = command.split(" ")[0]!;
     if (!Bun.which(binary)) {
       throw new Error(
@@ -160,20 +165,32 @@ export default class NpmPluginManager
     const pkgJsonPath = path.join(cwd, "package.json");
     const pkgFile = Bun.file(pkgJsonPath);
     if (await pkgFile.exists()) return;
-    await Bun.write(pkgJsonPath, JSON.stringify({ name: "plugins", private: true }, null, 2));
+    await Bun.write(
+      pkgJsonPath,
+      JSON.stringify({ name: "plugins", private: true }, null, 2),
+    );
   }
 
   private async runCommand(args: string[], cwd: string): Promise<void> {
     if (this.spawn) {
-      const result = await this.spawn.spawn(args, { cwd, timeoutMs: this.installTimeoutMs });
+      const result = await this.spawn.spawn(args, {
+        cwd,
+        timeoutMs: this.installTimeoutMs,
+      });
       if (!result.ok) {
         if (result.timedOut) {
-          throw new Error(`Command '${args.join(" ")}' timed out after ${this.installTimeoutMs}ms`);
+          throw new Error(
+            `Command '${args.join(" ")}' timed out after ${this.installTimeoutMs}ms`,
+          );
         }
         if (result.error) {
-          throw new Error(`Command '${args.join(" ")}' failed to launch: ${result.error.message}`);
+          throw new Error(
+            `Command '${args.join(" ")}' failed to launch: ${result.error.message}`,
+          );
         }
-        throw new Error(`Command '${args.join(" ")}' failed with exit code ${result.exitCode}`);
+        throw new Error(
+          `Command '${args.join(" ")}' failed with exit code ${result.exitCode}`,
+        );
       }
       return;
     }
@@ -219,10 +236,14 @@ export default class NpmPluginManager
     }
 
     if (timedOut) {
-      throw new Error(`Command '${args.join(" ")}' timed out after ${this.installTimeoutMs}ms`);
+      throw new Error(
+        `Command '${args.join(" ")}' timed out after ${this.installTimeoutMs}ms`,
+      );
     }
     if (exitCode !== 0) {
-      throw new Error(`Command '${args.join(" ")}' failed with exit code ${exitCode}`);
+      throw new Error(
+        `Command '${args.join(" ")}' failed with exit code ${exitCode}`,
+      );
     }
   }
 
@@ -250,7 +271,12 @@ export default class NpmPluginManager
       }
       source = this.remotes[0]!;
     }
-    await this.installOne(descriptor, source, this.local, options?.includeDependencies ?? false);
+    await this.installOne(
+      descriptor,
+      source,
+      this.local,
+      options?.includeDependencies ?? false,
+    );
   }
 
   private async installOne(
@@ -268,7 +294,10 @@ export default class NpmPluginManager
           const installedId = installed.scope
             ? `${installed.scope}/${installed.name}`
             : installed.name;
-          if (installedId === depId && semver.satisfies(installed.version, dep.versionRange)) {
+          if (
+            installedId === depId &&
+            semver.satisfies(installed.version, dep.versionRange)
+          ) {
             satisfied = true;
             break;
           }
@@ -277,14 +306,21 @@ export default class NpmPluginManager
 
         let found: Readonly<VersionedPluginDescriptor> | undefined;
         for await (const remote of source.getPlugins()) {
-          const remoteId = remote.scope ? `${remote.scope}/${remote.name}` : remote.name;
-          if (remoteId === depId && semver.satisfies(remote.version, dep.versionRange)) {
+          const remoteId = remote.scope
+            ? `${remote.scope}/${remote.name}`
+            : remote.name;
+          if (
+            remoteId === depId &&
+            semver.satisfies(remote.version, dep.versionRange)
+          ) {
             found = remote;
             break;
           }
         }
         if (!found) {
-          throw new Error(`Dependency ${depId}@${dep.versionRange} not found in source repository`);
+          throw new Error(
+            `Dependency ${depId}@${dep.versionRange} not found in source repository`,
+          );
         }
         await this.installOne(found, source, target, includeDependencies);
       }
@@ -297,7 +333,9 @@ export default class NpmPluginManager
     await this.ensurePackageJson(cwd);
     const version = verified?.version ?? descriptor.version;
     const installArg =
-      version && version !== "latest" ? `${descriptor.pluginId}@${version}` : descriptor.pluginId;
+      version && version !== "latest"
+        ? `${descriptor.pluginId}@${version}`
+        : descriptor.pluginId;
     // Pin the install to the registry of the marketplace the plugin was resolved from, so the
     // package manager cannot fall back to a different registry from ambient configuration.
     const cmdParts = [
@@ -309,14 +347,21 @@ export default class NpmPluginManager
     if (verified !== undefined) {
       const installed = await target.getInstalledIntegrity(descriptor.pluginId);
       if (installed !== verified.integrity) {
-        await this.runCommand([...this.getRemoveCommand().split(" "), descriptor.pluginId], cwd);
+        await this.runCommand(
+          [...this.getRemoveCommand().split(" "), descriptor.pluginId],
+          cwd,
+        );
         throw new ProvenanceError(
           "digest-mismatch",
           `Plugin ${descriptor.pluginId}@${verified.version} refused: installed integrity ${installed ?? "unknown"} does not match the verified integrity ${verified.integrity}`,
         );
       }
     }
-    await this.validatePluginBundled(descriptor.pluginId, target.nodeModulesPath, cwd);
+    await this.validatePluginBundled(
+      descriptor.pluginId,
+      target.nodeModulesPath,
+      cwd,
+    );
     if (verified !== undefined) {
       await target.recordVerifiedIntegrity(
         descriptor.pluginId,
@@ -343,12 +388,19 @@ export default class NpmPluginManager
         descriptor.pluginId,
         descriptor.version || undefined,
       );
-      verifyBundle(provenance.attestation, { sha512: provenance.sha512 }, policy);
+      verifyBundle(
+        provenance.attestation,
+        { sha512: provenance.sha512 },
+        policy,
+      );
       return { version: provenance.version, integrity: provenance.integrity };
     } catch (err) {
-      const reason = err instanceof ProvenanceError ? err.reason : "signature-failure";
+      const reason =
+        err instanceof ProvenanceError ? err.reason : "signature-failure";
       const message = err instanceof Error ? err.message : String(err);
-      throw new ProvenanceError(reason, `${label} refused: ${message}`, { cause: err });
+      throw new ProvenanceError(reason, `${label} refused: ${message}`, {
+        cause: err,
+      });
     }
   }
 
@@ -372,7 +424,10 @@ export default class NpmPluginManager
     const exports = pkg["exports"] as Record<string, unknown> | undefined;
     const rootExport = exports?.["."] as Record<string, string> | undefined;
 
-    const candidates = [rootExport?.["default"], pkg["main"] as string | undefined];
+    const candidates = [
+      rootExport?.["default"],
+      pkg["main"] as string | undefined,
+    ];
 
     for (const rel of candidates) {
       if (!rel || typeof rel !== "string") continue;
@@ -380,7 +435,10 @@ export default class NpmPluginManager
     }
 
     // No bundled entry found — uninstall and surface a clear error.
-    await this.runCommand([...this.getRemoveCommand().split(" "), pluginId], cwd);
+    await this.runCommand(
+      [...this.getRemoveCommand().split(" "), pluginId],
+      cwd,
+    );
     throw new Error(
       `Plugin ${pluginId} does not ship a pre-built bundle (no "default" export entry found). Only bundled plugins are supported.`,
     );
@@ -395,7 +453,9 @@ export default class NpmPluginManager
       for (const dep of plugin.dependencies) {
         const depId = dep.scope ? `${dep.scope}/${dep.name}` : dep.name;
         if (depId === pluginId) {
-          throw new Error(`Cannot uninstall ${pluginId}: plugin ${plugin.pluginId} depends on it`);
+          throw new Error(
+            `Cannot uninstall ${pluginId}: plugin ${plugin.pluginId} depends on it`,
+          );
         }
       }
     }

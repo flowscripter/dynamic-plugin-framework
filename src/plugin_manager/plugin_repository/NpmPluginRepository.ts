@@ -50,7 +50,11 @@ async function resolvePluginEntry(pluginPath: string): Promise<string> {
 
 interface PackageJsonNamespaceData {
   extensionPoints?: string[];
-  pluginDependencies?: Array<{ scope?: string; name: string; versionRange: string }>;
+  pluginDependencies?: Array<{
+    scope?: string;
+    name: string;
+    versionRange: string;
+  }>;
   pluginData?: Record<string, string>;
 }
 
@@ -86,7 +90,10 @@ export default class NpmPluginRepository implements VersionedPluginRepository {
   }
 
   private get provenanceRecordPath(): string {
-    return path.join(path.dirname(this.nodeModulesPath), PROVENANCE_RECORD_FILE);
+    return path.join(
+      path.dirname(this.nodeModulesPath),
+      PROVENANCE_RECORD_FILE,
+    );
   }
 
   private async readProvenanceRecord(): Promise<ProvenanceRecord> {
@@ -105,7 +112,10 @@ export default class NpmPluginRepository implements VersionedPluginRepository {
   ): Promise<void> {
     const record = await this.readProvenanceRecord();
     record[pluginId] = { version, integrity };
-    await Bun.write(this.provenanceRecordPath, `${JSON.stringify(record, null, 2)}\n`);
+    await Bun.write(
+      this.provenanceRecordPath,
+      `${JSON.stringify(record, null, 2)}\n`,
+    );
   }
 
   /**
@@ -115,17 +125,25 @@ export default class NpmPluginRepository implements VersionedPluginRepository {
     const record = await this.readProvenanceRecord();
     if (!(pluginId in record)) return;
     delete record[pluginId];
-    await Bun.write(this.provenanceRecordPath, `${JSON.stringify(record, null, 2)}\n`);
+    await Bun.write(
+      this.provenanceRecordPath,
+      `${JSON.stringify(record, null, 2)}\n`,
+    );
   }
 
   /**
    * Returns the integrity (`sha512-<base64>`) of an installed package: its `package.json`
    * `_integrity`, or else its entry in `bun.lock` or `package-lock.json` beside `node_modules`.
    */
-  public async getInstalledIntegrity(pluginId: string): Promise<string | undefined> {
-    const pkgFile = Bun.file(path.join(this.nodeModulesPath, pluginId, "package.json"));
+  public async getInstalledIntegrity(
+    pluginId: string,
+  ): Promise<string | undefined> {
+    const pkgFile = Bun.file(
+      path.join(this.nodeModulesPath, pluginId, "package.json"),
+    );
     if (await pkgFile.exists()) {
-      const integrity = ((await pkgFile.json()) as { _integrity?: unknown })._integrity;
+      const integrity = ((await pkgFile.json()) as { _integrity?: unknown })
+        ._integrity;
       if (typeof integrity === "string") return integrity;
     }
     const root = path.dirname(this.nodeModulesPath);
@@ -148,7 +166,10 @@ export default class NpmPluginRepository implements VersionedPluginRepository {
     return undefined;
   }
 
-  private async checkProvenance(pluginId: string, version: string): Promise<void> {
+  private async checkProvenance(
+    pluginId: string,
+    version: string,
+  ): Promise<void> {
     if (this.provenancePolicy === undefined) return;
     const recorded = (await this.readProvenanceRecord())[pluginId];
     if (recorded === undefined || recorded.version !== version) {
@@ -191,7 +212,10 @@ export default class NpmPluginRepository implements VersionedPluginRepository {
           if (scopedName.startsWith(".")) continue;
           const packageName = `${dirName}/${scopedName}`;
           // pass scope without the leading "@" so getPluginId() can prepend it correctly
-          const descriptor = await this.readPackageDescriptor(packageName, dirName.slice(1));
+          const descriptor = await this.readPackageDescriptor(
+            packageName,
+            dirName.slice(1),
+          );
           if (descriptor) yield descriptor;
         }
       } else {
@@ -205,7 +229,11 @@ export default class NpmPluginRepository implements VersionedPluginRepository {
     packageName: string,
     scope: string | undefined,
   ): Promise<VersionedPluginDescriptor | undefined> {
-    const pkgPath = path.join(this.nodeModulesPath, packageName, "package.json");
+    const pkgPath = path.join(
+      this.nodeModulesPath,
+      packageName,
+      "package.json",
+    );
     const file = Bun.file(pkgPath);
     const exists = await file.exists();
     if (!exists) return undefined;
@@ -218,7 +246,8 @@ export default class NpmPluginRepository implements VersionedPluginRepository {
       return undefined;
     }
 
-    const nsData = pkg[this.packageJsonNamespace] as PackageJsonNamespaceData | undefined;
+    const nsData = pkg[this.packageJsonNamespace] as
+      PackageJsonNamespaceData | undefined;
     if (!nsData || !nsData.extensionPoints) return undefined;
 
     const version = (pkg["version"] as string | undefined) ?? "0.0.0";
@@ -233,7 +262,9 @@ export default class NpmPluginRepository implements VersionedPluginRepository {
     return {
       pluginId: packageName,
       extensionPoints: nsData.extensionPoints,
-      pluginData: nsData.pluginData ? new Map(Object.entries(nsData.pluginData)) : undefined,
+      pluginData: nsData.pluginData
+        ? new Map(Object.entries(nsData.pluginData))
+        : undefined,
       scope: scope,
       name: pluginName,
       version,
@@ -248,7 +279,9 @@ export default class NpmPluginRepository implements VersionedPluginRepository {
   public async getPlugin(
     pluginId: string,
   ): Promise<Readonly<VersionedPluginDescriptor> | undefined> {
-    const scope = pluginId.startsWith("@") ? pluginId.slice(1, pluginId.indexOf("/")) : undefined;
+    const scope = pluginId.startsWith("@")
+      ? pluginId.slice(1, pluginId.indexOf("/"))
+      : undefined;
     return this.readPackageDescriptor(pluginId, scope);
   }
 
@@ -286,7 +319,9 @@ export default class NpmPluginRepository implements VersionedPluginRepository {
     }
   }
 
-  public scanForExtensions(extensionPoint: string): AsyncIterable<Readonly<ExtensionEntry>> {
+  public scanForExtensions(
+    extensionPoint: string,
+  ): AsyncIterable<Readonly<ExtensionEntry>> {
     return this.scanForExtensionsAsyncIterable(extensionPoint);
   }
 
@@ -295,13 +330,18 @@ export default class NpmPluginRepository implements VersionedPluginRepository {
   ): Promise<Readonly<ExtensionDescriptor>> {
     if (this.provenancePolicy !== undefined) {
       const descriptor = await this.getPlugin(extensionEntry.pluginId);
-      await this.checkProvenance(extensionEntry.pluginId, descriptor?.version ?? "unknown");
+      await this.checkProvenance(
+        extensionEntry.pluginId,
+        descriptor?.version ?? "unknown",
+      );
     }
     const pluginPath = path.join(this.nodeModulesPath, extensionEntry.pluginId);
     const entryPath = await resolvePluginEntry(pluginPath);
     const result = await loadPlugin(entryPath);
     if (!result.isValidPlugin || !result.plugin) {
-      return Promise.reject(new Error(`Failed to load plugin ${extensionEntry.pluginId}`));
+      return Promise.reject(
+        new Error(`Failed to load plugin ${extensionEntry.pluginId}`),
+      );
     }
     const extensionId = parseInt(extensionEntry.extensionId);
     if (
@@ -309,7 +349,9 @@ export default class NpmPluginRepository implements VersionedPluginRepository {
       extensionId < 0 ||
       extensionId >= result.plugin.extensionDescriptors.length
     ) {
-      return Promise.reject(new Error(`Extension ID ${extensionEntry.extensionId} is unknown`));
+      return Promise.reject(
+        new Error(`Extension ID ${extensionEntry.extensionId} is unknown`),
+      );
     }
     return result.plugin.extensionDescriptors[extensionId]!;
   }

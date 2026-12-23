@@ -43,7 +43,9 @@ export default class IndexedDbPluginRepository implements InstallTarget {
    * @param databaseName the IndexedDB database to use, `flowscripter-plugins` by default.
    * @throws if IndexedDB is not available in this runtime.
    */
-  public constructor({ databaseName = "flowscripter-plugins" }: { databaseName?: string } = {}) {
+  public constructor({
+    databaseName = "flowscripter-plugins",
+  }: { databaseName?: string } = {}) {
     if (globalThis.indexedDB === undefined) {
       throw new Error("IndexedDB is not available in this runtime");
     }
@@ -92,7 +94,9 @@ export default class IndexedDbPluginRepository implements InstallTarget {
     const bundleUrl = descriptor.pluginId;
     const response = await fetchFn(bundleUrl);
     if (!response.ok) {
-      throw new Error(`Failed to fetch bundle from ${bundleUrl}: ${response.statusText}`);
+      throw new Error(
+        `Failed to fetch bundle from ${bundleUrl}: ${response.statusText}`,
+      );
     }
     await response.arrayBuffer();
     return bundleUrl;
@@ -109,7 +113,9 @@ export default class IndexedDbPluginRepository implements InstallTarget {
     return {
       pluginId: entry.pluginId,
       extensionPoints: entry.extensionPoints,
-      pluginData: entry.pluginData ? new Map(Object.entries(entry.pluginData)) : undefined,
+      pluginData: entry.pluginData
+        ? new Map(Object.entries(entry.pluginData))
+        : undefined,
       scope: entry.scope,
       name: entry.name,
       version: entry.version,
@@ -160,14 +166,18 @@ export default class IndexedDbPluginRepository implements InstallTarget {
           pluginId: entry.pluginId,
           extensionId: `${i}`,
           extensionPoint,
-          pluginData: entry.pluginData ? new Map(Object.entries(entry.pluginData)) : undefined,
+          pluginData: entry.pluginData
+            ? new Map(Object.entries(entry.pluginData))
+            : undefined,
           extensionData: ed.extensionData,
         };
       }
     }
   }
 
-  public scanForExtensions(extensionPoint: string): AsyncIterable<Readonly<ExtensionEntry>> {
+  public scanForExtensions(
+    extensionPoint: string,
+  ): AsyncIterable<Readonly<ExtensionEntry>> {
     return this.scanForExtensionsAsyncIterable(extensionPoint);
   }
 
@@ -181,7 +191,10 @@ export default class IndexedDbPluginRepository implements InstallTarget {
     }
     const result = await loadPlugin(entry.bundlePath);
     if (!result.isValidPlugin || !result.plugin) {
-      throw result.error ?? new Error(`Failed to load plugin from ${entry.bundlePath}`);
+      throw (
+        result.error ??
+        new Error(`Failed to load plugin from ${entry.bundlePath}`)
+      );
     }
     const extensionId = parseInt(extensionEntry.extensionId);
     if (
