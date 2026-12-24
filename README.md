@@ -22,6 +22,7 @@ discovered and imported into a running process.
 - Searchable marketplace repositories backed by npmjs.com (or compatible registries) or a static HTTP manifest
 - Local plugin repositories backed by a `node_modules` folder or a local install folder (Bun), or IndexedDB ([`IndexedDbPluginRepository`](https://flowscripter.github.io/dynamic-plugin-framework/classes/IndexedDbPluginRepository.html), browser)
 - Plugin installer with dependency resolution, update checking and dependent-safety guards on uninstall
+- Optional plugin provenance policy: fetched bundles and npm packages must carry a Sigstore attestation from an allowed GitHub repository and workflow, or they are refused before import or install ([Plugin Provenance](./README/implementation-details.md#plugin-provenance))
 - Universal support for both Bun and browser runtimes
 - Dynamic plugin import using
   [Javascript dynamic import](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Operators/import)

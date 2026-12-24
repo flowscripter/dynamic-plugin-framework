@@ -402,7 +402,7 @@ classDiagram
     }
 
     class HttpManifestPluginRepository {
-        constructor(manifestUrl, name, cacheFolder)
+        constructor(manifestUrl, name, cacheFolder, provenancePolicy?)
     }
 
     PluginRepository <|-- VersionedPluginRepository
@@ -484,6 +484,7 @@ classDiagram
     class NpmPluginManager {
         constructor(remotes[], local, opts?)
         install: shells out to installCommand (default "bun add", falling back to "npm install" if bun is not on PATH)
+        install with provenancePolicy: verifies the npm provenance attestation first
         uninstall: shells out to the matching remove command (e.g. "bun remove" / "npm uninstall")
     }
 
@@ -610,3 +611,129 @@ sequenceDiagram
     Manager-->>HostApp: Extension instance
     deactivate Manager
 ```
+
+## Plugin Provenance
+
+A host can require that every plugin it fetches was built from a source repository and GitHub Actions workflow it trusts. It sets a [`ProvenancePolicy`](https://flowscripter.github.io/dynamic-plugin-framework/interfaces/ProvenancePolicy.html) on [`HttpManifestPluginRepository`](https://flowscripter.github.io/dynamic-plugin-framework/classes/HttpManifestPluginRepository.html) or [`NpmPluginManager`](https://flowscripter.github.io/dynamic-plugin-framework/classes/NpmPluginManager.html), and a plugin whose Sigstore attestation doesn't verify against the policy is refused with a [`ProvenanceError`](https://flowscripter.github.io/dynamic-plugin-framework/classes/ProvenanceError.html) before it is imported or installed. With no policy set nothing is verified and no attestation is fetched.
+
+### The Policy
+
+```typescript
+import {
+  HttpManifestPluginRepository,
+  NpmPluginManager,
+  NpmPluginRepository,
+  NpmjsPluginRepository,
+  type ProvenancePolicy,
+} from "@flowscripter/dynamic-plugin-framework";
+
+const provenancePolicy: ProvenancePolicy = {
+  allowedIdentities: [
+    {
+      repository: "my-org/my-plugin",
+      workflow: ".github/workflows/release.yml",
+    },
+    { repository: "my-org/other-plugin" },
+  ],
+};
+
+const manifestRepository = new HttpManifestPluginRepository({
+  manifestUrl: "https://example.com/plugins/manifest.json",
+  name: "plugins",
+  cacheFolder: "/path/to/cache",
+  provenancePolicy,
+});
+
+const npmManager = new NpmPluginManager(
+  [new NpmjsPluginRepository(/* ... */)],
+  new NpmPluginRepository(/* ... */),
+  { provenancePolicy },
+);
+```
+
+- `allowedIdentities` lists the signers a plugin may come from. `repository` is the source repository as `owner/name`. `workflow` is optional; when set, the attestation must also have been made by that workflow file in the repository (any branch or tag). Without it any workflow in the repository is allowed.
+- Only attestations signed through GitHub Actions OIDC are accepted.
+- Verification uses the Sigstore public-good trusted root bundled with the framework, so it needs no network access beyond fetching the attestation and works in a `bun build --compile` host. `trustedRoot` replaces the bundled root with a parsed `trusted_root.json` when the bundled one is out of date or a different Sigstore instance is needed.
+- A refused plugin's error has a `reason`: `digest-mismatch`, `identity-not-allowed`, `missing-attestation`, `fetch-failure`, `signature-failure` or `unsupported-runtime`. Its message names the plugin.
+
+### Manifest Plugins
+
+A manifest entry for [`HttpManifestPluginRepository`](https://flowscripter.github.io/dynamic-plugin-framework/classes/HttpManifestPluginRepository.html) has two optional provenance fields:
+
+```json
+[
+  {
+    "bundleUrl": "https://example.com/plugins/my-plugin.js",
+    "sha256": "4f3c...",
+    "attestationUrl": "https://example.com/plugins/my-plugin.js.sigstore.json",
+    "name": "my-plugin",
+    "version": "1.2.0",
+    "extensionPoints": ["my-extension-point"]
+  }
+]
+```
+
+- `attestationUrl` is the URL of the attestation covering the bundle: a single Sigstore bundle, or a document with an `attestations` array of `{ "bundle": ... }` (the format of the GitHub attestations API and the npm registry). It is required when the host sets a policy.
+- `sha256` is the bundle's sha256 in hex. When present the downloaded bundle must match it as well as the attested digest.
+- A host with no policy ignores both fields, so a manifest that has them still loads there, and an old manifest without them loads as before.
+
+With a policy set the repository downloads the bundle, checks its digest against `sha256` and the attestation subject, verifies the attestation signature and signer, and only then writes the bundle to the cache folder and imports it. The verified sha256 is written beside the cached bundle as `<bundle>.sha256`. Before each later import the cached file is hashed and compared with it, so a file changed on disk is refused without fetching the attestation again.
+
+A refused plugin is handled like an invalid plugin: scanning skips it with a `console.warn` naming the plugin and the reason, and the host's other plugins still load. Instantiating it rejects with the [`ProvenanceError`](https://flowscripter.github.io/dynamic-plugin-framework/classes/ProvenanceError.html).
+
+Plugins installed with [`HttpPluginManager`](https://flowscripter.github.io/dynamic-plugin-framework/classes/HttpPluginManager.html) into a [`LocalFolderPluginRepository`](https://flowscripter.github.io/dynamic-plugin-framework/classes/LocalFolderPluginRepository.html) or [`IndexedDbPluginRepository`](https://flowscripter.github.io/dynamic-plugin-framework/classes/IndexedDbPluginRepository.html) are not verified, and nor are plugins in a [`UrlListPluginRepository`](https://flowscripter.github.io/dynamic-plugin-framework/classes/UrlListPluginRepository.html). Local folders stay trusted as they are.
+
+### npm Plugins
+
+With a policy set, [`NpmPluginManager`](https://flowscripter.github.io/dynamic-plugin-framework/classes/NpmPluginManager.html) checks a plugin before it installs it:
+
+1. It reads the exact version's `dist.integrity` from the registry and its npm provenance attestation (the `https://slsa.dev/provenance/v1` entry from `<registry>/-/npm/v1/attestations/<name>@<version>`).
+2. It verifies the attestation against the sha512 of `dist.integrity` and the policy. A version without provenance, or with provenance from an identity the policy doesn't allow, is refused and the install command never runs, so no install scripts run either.
+3. It installs that exact version, then compares the integrity recorded in `bun.lock` or `package-lock.json` with the verified one. On a mismatch the package is removed and the install is refused.
+4. It records the verified version and integrity in `plugin-provenance.json` beside `node_modules`.
+
+The manager sets the policy on its local [`NpmPluginRepository`](https://flowscripter.github.io/dynamic-plugin-framework/classes/NpmPluginRepository.html), which then loads only plugins whose installed version and integrity match the record, without fetching anything. Packages installed some other way are refused.
+
+### Browser Hosts
+
+Provenance verification needs Bun. In a browser, a repository with a policy set fails closed: each plugin is refused with reason `unsupported-runtime` before any import, rather than loaded unchecked. A browser host that doesn't set a policy is unaffected.
+
+### Publishing an Attested Plugin Bundle
+
+A plugin author attests the bundle in the GitHub Actions workflow that builds it, with [`actions/attest`](https://github.com/actions/attest) (or [`actions/attest-build-provenance`](https://github.com/actions/attest-build-provenance), now a wrapper around it), which makes a SLSA build provenance attestation by default. The author then publishes the attestation beside the bundle:
+
+```yaml
+permissions:
+  contents: write
+  id-token: write
+  attestations: write
+
+steps:
+  # ... build dist/my-plugin.js ...
+  - uses: actions/attest@v4
+    id: attest
+    with:
+      subject-path: dist/my-plugin.js
+  - run: cp "${{ steps.attest.outputs.bundle-path }}" dist/my-plugin.js.sigstore.json
+  # ... publish dist/my-plugin.js and dist/my-plugin.js.sigstore.json, e.g. as release assets ...
+```
+
+The manifest entry's `attestationUrl` is the URL the `.sigstore.json` file is served from, and `sha256` is the bundle's sha256 (`sha256sum dist/my-plugin.js`). The action's `attestation-url` output is a web page, not the attestation, so it can't be used as `attestationUrl`.
+
+The repository must be public: attestations from private repositories are signed by GitHub's private Sigstore instance, which the bundled trusted root doesn't trust.
+
+### Publishing an npm Plugin with Provenance
+
+A plugin published to npm needs a provenance attestation, which npm creates when the package is published from a GitHub Actions workflow with `npm publish --provenance`:
+
+```yaml
+permissions:
+  contents: read
+  id-token: write
+
+steps:
+  # ... build ...
+  - run: npm publish --provenance --access public
+```
+
+The registry stores the attestation with the version, and the host's policy then lists the plugin's repository (and optionally the workflow file) as an allowed identity.
