@@ -17,6 +17,7 @@ discovered and imported into a running process.
 #### Key Features
 
 - Plugins published as bundled JS files or npm packages.
+- Bundled plugins can carry assets such as a `.wasm`, fetched beside the bundle under Bun ([Plugin Assets](./README/implementation-details.md#plugin-assets))
 - Host-supplied shared modules for fetched plugin bundles (single copy of a package across the plugin boundary, in-process only)
 - Plugin versioning with scope, name, semver version and dependency declarations
 - Searchable marketplace repositories backed by npmjs.com (or compatible registries) or a static HTTP manifest

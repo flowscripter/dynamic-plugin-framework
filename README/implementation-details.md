@@ -289,6 +289,54 @@ await manager.registerExtensions(EXTENSION_POINT);
   page needs a reload before the plugin is gone from memory, because `import()`
   is cached.
 
+## Plugin Assets
+
+A plugin bundle can load other files relative to its own URL, such as the
+`.wasm` of a WASM-backed plugin (`bun build` emits an imported `.wasm` as a
+separate file, which the bundle loads with
+`fetch(new URL(wasmPath, import.meta.url))`). Under Bun a fetched bundle is
+imported from a local copy, so those files must be copied too. A manifest entry
+of [`HttpManifestPluginRepository`](https://flowscripter.github.io/dynamic-plugin-framework/classes/HttpManifestPluginRepository.html) lists them in `assets`, as paths relative
+to the bundle:
+
+```json
+[
+  {
+    "bundleUrl": "https://example.com/plugins/my-plugin.js",
+    "assets": ["my-plugin-4swqeqke.wasm"],
+    "name": "my-plugin",
+    "version": "1.2.0",
+    "extensionPoints": ["my-extension-point"]
+  }
+]
+```
+
+- Each asset is fetched from its path resolved against `bundleUrl`
+  (`https://example.com/plugins/my-plugin-4swqeqke.wasm` above).
+- Under Bun, scanning or instantiating the plugin downloads each asset beside
+  the cached bundle in `cacheFolder` before the bundle is imported. An asset
+  already in the cache is not downloaded again.
+- [`HttpPluginManager`](https://flowscripter.github.io/dynamic-plugin-framework/classes/HttpPluginManager.html) passes the assets to
+  [`LocalFolderPluginRepository`](https://flowscripter.github.io/dynamic-plugin-framework/classes/LocalFolderPluginRepository.html) on install. A plugin with assets is stored in
+  its own subfolder, `<pluginFolderPath>/<scope>__<name>@<version>/`, with the
+  bundle and its assets, so two plugins' assets can't collide. Uninstalling
+  removes the subfolder. A plugin without assets is stored as before, as
+  `<pluginFolderPath>/<scope>__<name>@<version>.js`.
+- A path is a `/`-separated relative path whose segments use only letters,
+  digits and `._~@+-`. Absolute paths, URLs, `.` and `..` segments, backslashes,
+  query strings and percent-encoding are rejected, so an asset can't be written
+  outside the bundle's folder. A plugin with an invalid asset path is treated as
+  invalid: scanning skips it and installing it throws.
+- With a [provenance policy](#manifest-plugins) each asset must be covered by
+  the plugin's attestation too.
+- In a browser `assets` is ignored: the bundle is imported from its own URL, so
+  its relative URLs already resolve (see [Browser Hosts](#browser-hosts)), and
+  [`IndexedDbPluginRepository`](https://flowscripter.github.io/dynamic-plugin-framework/classes/IndexedDbPluginRepository.html) stores nothing but a record.
+- [`UrlListPluginRepository`](https://flowscripter.github.io/dynamic-plugin-framework/classes/UrlListPluginRepository.html) has no manifest, so under Bun a plugin loaded from
+  a plain URL can't carry assets. Use a manifest, or inline the asset into the
+  bundle.
+- npm plugins need nothing: the whole package is installed in `node_modules`.
+
 ## Plugin API
 
 The following diagram provides an overview of the [`Plugin`](https://flowscripter.github.io/dynamic-plugin-framework/interfaces/Plugin.html) API:
@@ -676,8 +724,9 @@ A manifest entry for [`HttpManifestPluginRepository`](https://flowscripter.githu
 - `attestationUrl` is the URL of the attestation covering the bundle: a single Sigstore bundle, or a document with an `attestations` array of `{ "bundle": ... }` (the format of the GitHub attestations API and the npm registry). It is required when the host sets a policy.
 - `sha256` is the bundle's sha256 in hex. When present the downloaded bundle must match it as well as the attested digest.
 - A host with no policy ignores both fields, so a manifest that has them still loads there, and an old manifest without them loads as before.
+- Each of the entry's [`assets`](#plugin-assets) must also be a subject of the attestation: its sha256 or sha512 must match a subject digest, checked the same way as the bundle's. The release workflow therefore attests the assets with the bundle (see [Publishing an Attested Plugin Bundle](#publishing-an-attested-plugin-bundle)).
 
-With a policy set the repository downloads the bundle, checks its digest against `sha256` and the attestation subject, verifies the attestation signature and signer, and only then writes the bundle to the cache folder and imports it. The verified sha256 is written beside the cached bundle as `<bundle>.sha256`. Before each later import the cached file is hashed and compared with it, so a file changed on disk is refused without fetching the attestation again.
+With a policy set the repository downloads the bundle, checks its digest against `sha256` and the attestation subject, verifies the attestation signature and signer, and only then writes the bundle to the cache folder and imports it. The verified sha256 is written beside the cached bundle as `<bundle>.sha256`. Before each later import the cached file is hashed and compared with it, so a file changed on disk is refused without fetching the attestation again. Assets are checked the same way before the bundle is imported, each with its own `<asset>.sha256` record.
 
 A refused plugin is handled like an invalid plugin: scanning skips it with a `console.warn` naming the plugin and the reason, and the host's other plugins still load. Instantiating it rejects with the [`ProvenanceError`](https://flowscripter.github.io/dynamic-plugin-framework/classes/ProvenanceError.html).
 
@@ -717,6 +766,8 @@ steps:
   - run: cp "${{ steps.attest.outputs.bundle-path }}" dist/my-plugin.js.sigstore.json
   # ... publish dist/my-plugin.js and dist/my-plugin.js.sigstore.json, e.g. as release assets ...
 ```
+
+A plugin with [`assets`](#plugin-assets) attests them in the same step, so each one is a subject of the same attestation, for example `subject-path: dist/my-plugin.js,dist/my-plugin-4swqeqke.wasm` (one path per line or comma-separated).
 
 The manifest entry's `attestationUrl` is the URL the `.sigstore.json` file is served from, and `sha256` is the bundle's sha256 (`sha256sum dist/my-plugin.js`). The action's `attestation-url` output is a web page, not the attestation, so it can't be used as `attestationUrl`.
 

@@ -14,6 +14,11 @@ export interface ManifestEntry {
   name: string;
   version: string;
   dependencies?: Array<{ scope?: string; name: string; versionRange: string }>;
+  /**
+   * The asset paths of the plugin, relative to the bundle, as in
+   * {@link VersionedPluginDescriptor.assets}.
+   */
+  assets?: string[];
 }
 
 /**

@@ -33,17 +33,100 @@ export interface PluginLoadResult {
 }
 
 /**
- * Checks a remote plugin bundle before it is imported.
+ * Checks a remote plugin bundle, or one of its assets, before the bundle is imported.
  *
- * Called with the bytes of a freshly downloaded bundle before it is written to the cache folder
- * (`cached` is `false`), and with the bytes of an already cached bundle before each import
- * (`cached` is `true`). Throwing refuses the plugin.
+ * Called with the bytes of a freshly downloaded file before it is written to the cache folder
+ * (`cached` is `false`), and with the bytes of an already cached file before each import
+ * (`cached` is `true`). `asset` is the asset path for an asset and `undefined` for the bundle.
+ * Throwing refuses the plugin.
  */
 export type BundleCheck = (
   data: Uint8Array,
   localPath: string,
   cached: boolean,
+  asset?: string,
 ) => Promise<void>;
+
+const ASSET_SEGMENT = /^[A-Za-z0-9._~@+-]+$/;
+
+/**
+ * Validates the asset paths of a plugin and splits each into its path segments.
+ *
+ * An asset path is relative to the bundle and uses `/` as separator. Each segment may only use
+ * letters, digits and `._~@+-`, and may not be `.` or `..`, so absolute paths, URLs, query strings,
+ * percent-encoding and paths leaving the bundle's folder are rejected.
+ *
+ * @throws if an asset path is invalid.
+ */
+export function splitAssetPaths(
+  assets: ReadonlyArray<string>,
+): Array<{ asset: string; segments: string[] }> {
+  return assets.map((asset) => {
+    const segments = typeof asset === "string" ? asset.split("/") : [];
+    if (
+      segments.length === 0 ||
+      segments.some((s) => s === "." || s === ".." || !ASSET_SEGMENT.test(s))
+    ) {
+      throw new Error(`Invalid plugin asset path '${String(asset)}'`);
+    }
+    return { asset, segments };
+  });
+}
+
+/**
+ * Downloads a file, failing on an HTTP error status.
+ */
+export async function fetchBytes(
+  url: string,
+  fetchFn: FetchInterface["fetch"],
+): Promise<Uint8Array> {
+  const response = await fetchFn(url);
+  if (!response.ok) {
+    throw new Error(
+      `Failed to fetch ${url}: ${response.status} ${response.statusText}`,
+    );
+  }
+  return new Uint8Array(await response.arrayBuffer());
+}
+
+async function getLocalAssets(
+  remoteUrl: string,
+  localPluginPath: string,
+  assets: ReadonlyArray<string>,
+  fetchFn: FetchInterface["fetch"],
+  check?: BundleCheck,
+) {
+  for (const { asset, segments } of splitAssetPaths(assets)) {
+    const localPath = path.join(path.dirname(localPluginPath), ...segments);
+    const file = Bun.file(localPath);
+    if (await file.exists()) {
+      if (check !== undefined) {
+        await check(await file.bytes(), localPath, true, asset);
+      }
+      continue;
+    }
+    const assetUrl = new URL(asset, remoteUrl).href;
+    let data: Uint8Array;
+    try {
+      data = await fetchBytes(assetUrl, fetchFn);
+    } catch (err) {
+      if (check === undefined) {
+        throw err;
+      }
+      const message = err instanceof Error ? err.message : String(err);
+      throw new ProvenanceError(
+        "fetch-failure",
+        `Failed to fetch plugin asset: ${message}`,
+        { cause: err },
+      );
+    }
+    if (check !== undefined) {
+      await check(data, localPath, false, asset);
+    }
+    await mkdir(path.dirname(localPath), { recursive: true });
+    await Bun.write(file, data);
+  }
+}
 
 async function getLocalUrl(
   remoteUrl: string,
@@ -51,11 +134,15 @@ async function getLocalUrl(
   repoName: string,
   fetchFn: FetchInterface["fetch"],
   check?: BundleCheck,
+  assets?: ReadonlyArray<string>,
 ) {
   const url = new URL(remoteUrl);
   const urlPath = url.pathname;
 
   const localPluginPath = path.join(cacheFolder, repoName, urlPath);
+  if (assets !== undefined && assets.length > 0) {
+    await getLocalAssets(remoteUrl, localPluginPath, assets, fetchFn, check);
+  }
   const installePluginFile = Bun.file(localPluginPath);
   const exists = await installePluginFile.exists();
 
@@ -173,9 +260,15 @@ function checkSharedModules(url: string, plugin: Plugin): Error | undefined {
  * Under a runtime without `Bun` (e.g. a browser) the URL is imported directly and no scanning is performed;
  * shared modules are expected to be supplied by an import map.
  *
- * If `check` is given, a remote bundle is passed to it before it is imported, and the plugin is refused if it
- * throws. Under a runtime without `Bun` a plugin with a `check` is refused, as the bundle can't be checked
- * before the browser imports it.
+ * If `assets` is given for an http(s):// URL under Bun, each asset (a path relative to the bundle, see
+ * {@link splitAssetPaths}) is downloaded from beside the remote bundle to beside the cached bundle before the
+ * bundle is imported, so the plugin can load it relative to `import.meta.url`. An asset already cached is not
+ * downloaded again. Otherwise `assets` is ignored: a browser imports the bundle from its URL, so its assets
+ * resolve beside it.
+ *
+ * If `check` is given, a remote bundle and each of its assets are passed to it before the bundle is imported,
+ * and the plugin is refused if it throws. Under a runtime without `Bun` a plugin with a `check` is refused, as
+ * the bundle can't be checked before the browser imports it.
  *
  * @param url the URL of the module to import.
  */
@@ -185,6 +278,7 @@ export default async function loadPlugin(
   repoName: string = "default",
   fetchFn: FetchInterface["fetch"] = fetch,
   check?: BundleCheck,
+  assets?: ReadonlyArray<string>,
 ): Promise<Readonly<PluginLoadResult>> {
   const result: PluginLoadResult = {
     isValidPlugin: false,
@@ -212,6 +306,7 @@ export default async function loadPlugin(
         repoName,
         fetchFn,
         check,
+        assets,
       );
       const unprovided = findUnprovidedImport(await Bun.file(localUrl).text());
       if (unprovided !== undefined) {

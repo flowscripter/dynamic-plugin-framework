@@ -125,6 +125,7 @@ export default class HttpPluginManager extends BaseMarketplacePluginManager<
             versionRange: d.versionRange,
           }))
         : undefined,
+      assets: descriptor.assets ? [...descriptor.assets] : undefined,
     });
     await target.writeManifest(manifest);
   }

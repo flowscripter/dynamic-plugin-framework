@@ -13,6 +13,7 @@ import path from "node:path";
 import HttpManifestPluginRepository from "../../../src/plugin_manager/plugin_repository/HttpManifestPluginRepository.ts";
 import ProvenanceError from "../../../src/plugin_manager/provenance/ProvenanceError.ts";
 import type ProvenancePolicy from "../../../src/plugin_manager/provenance/ProvenancePolicy.ts";
+import { ANSWER_WASM, wasmPluginSource } from "../../fixtures/WasmAsset.ts";
 
 const MANIFEST_URL = "https://example.com/manifest.json";
 
@@ -229,6 +230,121 @@ describe("HttpManifestPluginRepository Tests", () => {
   });
 });
 
+describe("HttpManifestPluginRepository assets Tests", () => {
+  let requests: string[];
+  let files: Record<string, Uint8Array<ArrayBuffer> | string>;
+  let server: ReturnType<typeof Bun.serve>;
+  let base: string;
+
+  beforeEach(() => {
+    requests = [];
+    files = {};
+    server = Bun.serve({
+      port: 0,
+      fetch: (req) => {
+        const pathname = new URL(req.url).pathname;
+        requests.push(pathname);
+        const body = files[pathname];
+        return body === undefined
+          ? new Response("not found", { status: 404, statusText: "Not Found" })
+          : new Response(body);
+      },
+    });
+    base = `http://localhost:${server.port}`;
+  });
+
+  afterEach(async () => {
+    await server.stop(true);
+  });
+
+  function repo() {
+    return new HttpManifestPluginRepository({
+      manifestUrl: `${base}/manifest.json`,
+      name: "Test",
+      cacheFolder: tmpDir,
+    });
+  }
+
+  function serveWasmPlugin(assets: string[]) {
+    files["/plugins/wasm.js"] = wasmPluginSource("./wasm/answer.wasm");
+    files["/plugins/wasm/answer.wasm"] = ANSWER_WASM;
+    files["/manifest.json"] = JSON.stringify([
+      {
+        bundleUrl: `${base}/plugins/wasm.js`,
+        extensionPoints: ["ep1"],
+        name: "wasm",
+        version: "1.0.0",
+        assets,
+      },
+    ]);
+  }
+
+  it("downloads a WASM asset beside the cached bundle and loads the plugin", async () => {
+    serveWasmPlugin(["wasm/answer.wasm"]);
+    const r = repo();
+
+    const descriptor = await r.getPlugin(`${base}/plugins/wasm.js`);
+    expect(descriptor?.assets).toEqual(["wasm/answer.wasm"]);
+
+    const entries = [];
+    for await (const entry of r.scanForExtensions("ep1")) {
+      entries.push(entry);
+    }
+    expect(entries.length).toEqual(1);
+    const extension = (await (
+      await r.getExtensionDescriptorFromExtensionEntry(entries[0]!)
+    ).factory.create()) as { answer: number };
+
+    expect(extension.answer).toEqual(42);
+    expect(
+      await Bun.file(
+        path.join(tmpDir, "Test", "plugins", "wasm", "answer.wasm"),
+      ).bytes(),
+    ).toEqual(ANSWER_WASM);
+    expect(requests.filter((p) => p.endsWith(".wasm")).length).toEqual(1);
+  });
+
+  it("without assets the cached bundle can't load its WASM", async () => {
+    serveWasmPlugin([]);
+    const entries = [];
+    for await (const entry of repo().scanForExtensions("ep1")) {
+      entries.push(entry);
+    }
+    expect(entries).toEqual([]);
+  });
+
+  for (const invalid of [
+    "../answer.wasm",
+    "wasm/../../answer.wasm",
+    "/answer.wasm",
+    "https://example.com/answer.wasm",
+    "%2e%2e/answer.wasm",
+    "wasm\\answer.wasm",
+    "./answer.wasm",
+    "",
+  ]) {
+    it(`refuses the asset path ${JSON.stringify(invalid)}`, async () => {
+      serveWasmPlugin([invalid]);
+      const r = repo();
+
+      const entries = [];
+      for await (const entry of r.scanForExtensions("ep1")) {
+        entries.push(entry);
+      }
+
+      expect(entries).toEqual([]);
+      expect(requests).toEqual(["/manifest.json"]);
+      await expect(
+        r.getExtensionDescriptorFromExtensionEntry({
+          pluginId: `${base}/plugins/wasm.js`,
+          extensionId: "0",
+          extensionPoint: "ep1",
+        }),
+      ).rejects.toThrow();
+    });
+  }
+});
+
 // sigstore@5.0.3 from the npm registry and its SLSA provenance attestation, built by
 // https://github.com/sigstore/sigstore-js/.github/workflows/release.yml. The tarball stands in
 // for an attested plugin bundle: verification passes, then import fails as it isn't a module.
@@ -320,6 +436,76 @@ export default { extensionDescriptors: [{ extensionPoint: "ep1", factory: { crea
       ...extra,
     };
   }
+
+  it("with a policy verifies each asset against the attestation and records its sha256", async () => {
+    files["/attested.js"] = attested;
+    files["/assets/attested.tgz"] = attested;
+    files["/attested.sigstore.json"] = JSON.stringify(bundle);
+    serveManifest([
+      entry("attested", {
+        attestationUrl: `${base}/attested.sigstore.json`,
+        assets: ["assets/attested.tgz"],
+      }),
+    ]);
+    const asset = path.join(tmpDir, "Test", "assets", "attested.tgz");
+
+    await scan(repo(POLICY));
+
+    expect(warnings()).toEqual([]);
+    expect((await Bun.file(`${asset}.sha256`).text()).trim()).toEqual(
+      attestedSha256,
+    );
+    expect(
+      requests.filter((r) => r === "/attested.sigstore.json").length,
+    ).toEqual(1);
+  });
+
+  it("with a policy refuses a plugin whose asset is not a subject of the attestation", async () => {
+    files["/marked.js"] = attested;
+    files["/marked.wasm"] = ANSWER_WASM;
+    files["/marked.sigstore.json"] = JSON.stringify(bundle);
+    serveManifest([
+      entry("marked", {
+        attestationUrl: `${base}/marked.sigstore.json`,
+        assets: ["marked.wasm"],
+      }),
+    ]);
+
+    const entries = await scan(repo(POLICY));
+
+    expect(entries).toEqual([]);
+    expect(warnings()).toEqual([
+      `Plugin @test/marked from ${base}/marked.js refused: asset marked.wasm digest is not a subject of the attestation`,
+    ]);
+    expect(
+      await Bun.file(path.join(tmpDir, "Test", "marked.wasm")).exists(),
+    ).toBeFalse();
+    expect(
+      await Bun.file(path.join(tmpDir, "Test", "marked.js")).exists(),
+    ).toBeFalse();
+  });
+
+  it("with a policy refuses a cached asset changed on disk", async () => {
+    files["/attested.js"] = attested;
+    files["/attested.tgz"] = attested;
+    files["/attested.sigstore.json"] = JSON.stringify(bundle);
+    serveManifest([
+      entry("attested", {
+        attestationUrl: `${base}/attested.sigstore.json`,
+        assets: ["attested.tgz"],
+      }),
+    ]);
+    const r = repo(POLICY);
+    await scan(r);
+    expect(warnings()).toEqual([]);
+
+    await Bun.write(path.join(tmpDir, "Test", "attested.tgz"), ANSWER_WASM);
+    await scan(r);
+
+    expect(warnings()).toEqual([
+      `Plugin @test/attested from ${base}/attested.js refused: cached asset attested.tgz sha256 does not match the verified sha256`,
+    ]);
+  });
 
   it("without a policy loads old and new manifest entries and fetches no attestation", async () => {
     files["/old.js"] = pluginSource("provOld");
