@@ -25,4 +25,12 @@ export default interface VersionedPluginDescriptor extends PluginDescriptor {
    * Optional list of other plugins that this plugin depends on.
    */
   readonly dependencies?: ReadonlyArray<PluginDependency>;
+
+  /**
+   * Optional paths, relative to the bundle, of files the plugin loads relative to its own URL
+   * (e.g. a `.wasm`). Set from the `assets` of an {@link HttpManifestPluginRepository} manifest
+   * entry, and stored beside the bundle when the plugin is installed into a
+   * {@link LocalFolderPluginRepository}.
+   */
+  readonly assets?: ReadonlyArray<string>;
 }

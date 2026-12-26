@@ -4,7 +4,10 @@ import type VersionedPluginDescriptor from "../../api/plugin_repository/Versione
 import type FetchInterface from "../../api/fetch/FetchInterface.ts";
 import type InstallTarget from "./InstallTarget.ts";
 import type { ManifestEntry } from "./InstallTarget.ts";
-import loadPlugin from "../util/PluginLoader.ts";
+import loadPlugin, {
+  fetchBytes,
+  splitAssetPaths,
+} from "../util/PluginLoader.ts";
 
 /**
  * Versioned plugin repository backed by a local folder containing plugin bundle files.
@@ -12,6 +15,11 @@ import loadPlugin from "../util/PluginLoader.ts";
  * Tracks installed plugins via a JSON manifest file (`manifestFileName`) written to
  * `pluginFolderPath`. Used as the local {@link InstallTarget} of {@link HttpPluginManager} under Bun:
  * installed bundles are written to `pluginFolderPath`.
+ *
+ * A plugin with {@link VersionedPluginDescriptor.assets} is stored in its own subfolder,
+ * `<pluginFolderPath>/<name>@<version>/<name>@<version>.js`, with each asset downloaded from
+ * beside the remote bundle to beside the stored bundle, so assets of different plugins can't
+ * collide. {@link removeBundle} removes that subfolder.
  */
 export default class LocalFolderPluginRepository implements InstallTarget {
   public constructor(
@@ -42,6 +50,7 @@ export default class LocalFolderPluginRepository implements InstallTarget {
     fetchFn: FetchInterface["fetch"],
   ): Promise<string> {
     const bundleUrl = descriptor.pluginId;
+    const assets = splitAssetPaths(descriptor.assets ?? []);
     const response = await fetchFn(bundleUrl);
     if (!response.ok) {
       throw new Error(
@@ -49,18 +58,37 @@ export default class LocalFolderPluginRepository implements InstallTarget {
       );
     }
 
-    const safeName = descriptor.scope
-      ? `${descriptor.scope.replace("@", "")}__${descriptor.name}@${descriptor.version}.js`
-      : `${descriptor.name}@${descriptor.version}.js`;
+    const baseName = descriptor.scope
+      ? `${descriptor.scope.replace("@", "")}__${descriptor.name}@${descriptor.version}`
+      : `${descriptor.name}@${descriptor.version}`;
     const { mkdir } = await import("node:fs/promises");
     const path = await import("node:path");
-    await mkdir(this.pluginFolderPath, { recursive: true });
-    const bundlePath = path.join(this.pluginFolderPath, safeName);
+    const folder =
+      assets.length > 0
+        ? path.join(this.pluginFolderPath, baseName)
+        : this.pluginFolderPath;
+    await mkdir(folder, { recursive: true });
+    for (const { asset, segments } of assets) {
+      const data = await fetchBytes(new URL(asset, bundleUrl).href, fetchFn);
+      const assetPath = path.join(folder, ...segments);
+      await mkdir(path.dirname(assetPath), { recursive: true });
+      await Bun.write(assetPath, data);
+    }
+    const bundlePath = path.join(folder, `${baseName}.js`);
     await Bun.write(bundlePath, response);
     return bundlePath;
   }
 
   public async removeBundle(entry: Readonly<ManifestEntry>): Promise<void> {
+    if (entry.assets !== undefined && entry.assets.length > 0) {
+      const path = await import("node:path");
+      const folder = path.dirname(path.resolve(entry.bundlePath));
+      if (path.dirname(folder) === path.resolve(this.pluginFolderPath)) {
+        const { rm } = await import("node:fs/promises");
+        await rm(folder, { recursive: true, force: true });
+        return;
+      }
+    }
     try {
       await Bun.file(entry.bundlePath).exists();
       const { unlink } = await import("node:fs/promises");

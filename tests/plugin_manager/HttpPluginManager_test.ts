@@ -8,7 +8,7 @@ import {
   it,
 } from "bun:test";
 import { IDBFactory } from "fake-indexeddb";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, readdir, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import HttpPluginManager from "../../src/plugin_manager/HttpPluginManager.ts";
@@ -17,7 +17,8 @@ import IndexedDbPluginRepository from "../../src/plugin_manager/plugin_repositor
 import type InstallTarget from "../../src/plugin_manager/plugin_repository/InstallTarget.ts";
 import type SearchQuery from "../../src/api/plugin_repository/SearchQuery.ts";
 import type VersionedPluginDescriptor from "../../src/api/plugin_repository/VersionedPluginDescriptor.ts";
-import type HttpManifestPluginRepository from "../../src/plugin_manager/plugin_repository/HttpManifestPluginRepository.ts";
+import HttpManifestPluginRepository from "../../src/plugin_manager/plugin_repository/HttpManifestPluginRepository.ts";
+import { ANSWER_WASM, wasmPluginSource } from "../fixtures/WasmAsset.ts";
 import type ExtensionEntry from "../../src/api/plugin_repository/ExtensionEntry.ts";
 import type ExtensionDescriptor from "../../src/api/plugin/ExtensionDescriptor.ts";
 
@@ -580,5 +581,100 @@ describe("HttpPluginManager install and uninstall", () => {
       await manager.uninstall(base!.pluginId);
       expect(await target.readManifest()).toEqual([]);
     });
+  });
+});
+
+describe("HttpPluginManager install of a plugin with assets", () => {
+  let server: ReturnType<typeof Bun.serve>;
+  let base: string;
+  let assets: string[];
+
+  beforeAll(() => {
+    server = Bun.serve({
+      port: 0,
+      fetch(request) {
+        const pathname = new URL(request.url).pathname;
+        if (pathname === "/manifest.json") {
+          return Response.json([
+            {
+              bundleUrl: `${base}/plugins/wasm.js`,
+              extensionPoints: ["ep1"],
+              scope: "@scope",
+              name: "wasm",
+              version: "1.0.0",
+              assets,
+            },
+          ]);
+        }
+        if (pathname === "/plugins/wasm.js") {
+          return new Response(wasmPluginSource("./wasm/answer.wasm"));
+        }
+        if (pathname === "/plugins/wasm/answer.wasm") {
+          return new Response(ANSWER_WASM);
+        }
+        return new Response("Not Found", {
+          status: 404,
+          statusText: "Not Found",
+        });
+      },
+    });
+    base = `http://localhost:${server.port}`;
+  });
+
+  afterAll(() => {
+    server.stop(true);
+  });
+
+  function setup() {
+    const repo = new LocalFolderPluginRepository(tmpDir, MANIFEST_FILE);
+    const remote = new HttpManifestPluginRepository({
+      manifestUrl: `${base}/manifest.json`,
+      name: "remote",
+      cacheFolder: path.join(tmpDir, "cache"),
+    });
+    return { repo, remote, manager: new HttpPluginManager([remote], repo) };
+  }
+
+  it("stores the assets beside the bundle in a LocalFolderPluginRepository, loads it and removes them on uninstall", async () => {
+    assets = ["wasm/answer.wasm"];
+    const { repo, remote, manager: m } = setup();
+    await m.install((await remote.getPlugin(`${base}/plugins/wasm.js`))!);
+
+    const folder = path.join(tmpDir, "scope__wasm@1.0.0");
+    expect(
+      await Bun.file(path.join(folder, "scope__wasm@1.0.0.js")).exists(),
+    ).toBeTrue();
+    expect(
+      await Bun.file(path.join(folder, "wasm", "answer.wasm")).bytes(),
+    ).toEqual(ANSWER_WASM);
+    expect((await repo.readManifest())[0]!.assets).toEqual([
+      "wasm/answer.wasm",
+    ]);
+
+    const entries = [];
+    for await (const entry of repo.scanForExtensions("ep1")) {
+      entries.push(entry);
+    }
+    expect(entries.length).toEqual(1);
+    const extension = (await (
+      await repo.getExtensionDescriptorFromExtensionEntry(entries[0]!)
+    ).factory.create()) as { answer: number };
+    expect(extension.answer).toEqual(42);
+
+    await m.uninstall(`${base}/plugins/wasm.js`);
+
+    expect(await Bun.file(folder).exists()).toBeFalse();
+    expect(await readdir(tmpDir)).toEqual([MANIFEST_FILE]);
+  });
+
+  it("refuses to install a plugin with an asset path outside the bundle folder", async () => {
+    assets = ["../answer.wasm"];
+    const { repo, remote, manager: m } = setup();
+    const descriptor = await remote.getPlugin(`${base}/plugins/wasm.js`);
+
+    await expect(m.install(descriptor!)).rejects.toThrow(
+      "Invalid plugin asset path '../answer.wasm'",
+    );
+    expect(await repo.readManifest()).toEqual([]);
   });
 });

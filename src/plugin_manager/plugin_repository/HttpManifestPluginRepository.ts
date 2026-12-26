@@ -21,6 +21,11 @@ interface RemoteManifestEntry {
    * provenance policy is set.
    */
   attestationUrl?: string;
+  /**
+   * Optional paths, relative to the bundle, of files the bundle loads relative to its own URL
+   * (e.g. a `.wasm`). Under Bun they are downloaded beside the cached or installed bundle.
+   */
+  assets?: string[];
   pluginData?: Record<string, string>;
   extensionPoints: string[];
   scope?: string;
@@ -43,6 +48,11 @@ interface RemoteManifestEntry {
  * later import, without fetching the attestation again. A refused plugin is reported as an
  * invalid plugin with a {@link ProvenanceError}. With no policy nothing is verified and no
  * attestation is fetched.
+ *
+ * A manifest entry's `assets` lists files the bundle loads relative to its own URL (e.g. a
+ * `.wasm`), as paths relative to the bundle. Under Bun they are downloaded beside the cached
+ * bundle before it is imported. With a provenance policy each asset's digest must also be a
+ * subject of the attestation, and is recorded and rechecked like the bundle's.
  */
 export default class HttpManifestPluginRepository
   implements MarketplacePluginRepository, FetchCapable
@@ -123,7 +133,30 @@ export default class HttpManifestPluginRepository
       );
     };
 
-    return async (data, localPath, cached) => {
+    let attestation: unknown;
+    const fetchAttestation = async (attestationUrl: string) => {
+      if (attestation !== undefined) {
+        return attestation;
+      }
+      try {
+        const response = await this.fetchFn(attestationUrl);
+        if (!response.ok) {
+          throw new Error(`${response.status} ${response.statusText}`);
+        }
+        attestation = await response.json();
+        return attestation;
+      } catch (err) {
+        const message = err instanceof Error ? err.message : String(err);
+        throw new ProvenanceError(
+          "fetch-failure",
+          `failed to fetch attestation from ${attestationUrl}: ${message}`,
+          { cause: err },
+        );
+      }
+    };
+
+    return async (data, localPath, cached, asset) => {
+      const what = asset === undefined ? "bundle" : `asset ${asset}`;
       try {
         const { digestArtifact, verifyBundle } =
           await import("../provenance/verifyProvenance.ts");
@@ -139,7 +172,7 @@ export default class HttpManifestPluginRepository
           if (recorded !== digest.sha256) {
             throw new ProvenanceError(
               "digest-mismatch",
-              "cached bundle sha256 does not match the verified sha256",
+              `cached ${what} sha256 does not match the verified sha256`,
             );
           }
           this.verifiedDigests.set(localPath, recorded);
@@ -153,6 +186,7 @@ export default class HttpManifestPluginRepository
           );
         }
         if (
+          asset === undefined &&
           entry.sha256 !== undefined &&
           entry.sha256.toLowerCase() !== digest.sha256
         ) {
@@ -168,23 +202,27 @@ export default class HttpManifestPluginRepository
           );
         }
 
-        let attestation: unknown;
         try {
-          const response = await this.fetchFn(entry.attestationUrl);
-          if (!response.ok) {
-            throw new Error(`${response.status} ${response.statusText}`);
-          }
-          attestation = await response.json();
-        } catch (err) {
-          const message = err instanceof Error ? err.message : String(err);
-          throw new ProvenanceError(
-            "fetch-failure",
-            `failed to fetch attestation from ${entry.attestationUrl}: ${message}`,
-            { cause: err },
+          verifyAttestation(
+            await fetchAttestation(entry.attestationUrl),
+            digest,
+            policy,
+            verifyBundle,
           );
+        } catch (err) {
+          if (
+            asset !== undefined &&
+            err instanceof ProvenanceError &&
+            err.reason === "digest-mismatch"
+          ) {
+            throw new ProvenanceError(
+              "digest-mismatch",
+              `${what} digest is not a subject of the attestation`,
+              { cause: err },
+            );
+          }
+          throw err;
         }
-
-        verifyAttestation(attestation, digest, policy, verifyBundle);
 
         this.verifiedDigests.set(localPath, digest.sha256);
         await Bun.write(digestFile, `${digest.sha256}\n`);
@@ -195,15 +233,16 @@ export default class HttpManifestPluginRepository
   }
 
   private async loadEntry(bundleUrl: string) {
-    const entry = this.provenancePolicy
-      ? (await this.fetchManifest()).find((e) => e.bundleUrl === bundleUrl)
-      : undefined;
+    const entry = (await this.fetchManifest()).find(
+      (e) => e.bundleUrl === bundleUrl,
+    );
     return loadPlugin(
       bundleUrl,
       this.cacheFolder,
       this.name,
       this.fetchFn,
       this.bundleCheck(entry, bundleUrl),
+      entry?.assets,
     );
   }
 
@@ -220,6 +259,7 @@ export default class HttpManifestPluginRepository
       name: entry.name,
       version: entry.version,
       dependencies: entry.dependencies,
+      assets: entry.assets,
     };
   }
 

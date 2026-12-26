@@ -55,6 +55,13 @@ Line coverage is about 77.6% (`bun test --coverage --coverage-reporter=lcov`, lc
 - npm plugins: with `provenancePolicy` set on `NpmPluginManager`, `install()` calls `NpmjsPluginRepository.getProvenance()` (the version's `dist.integrity` and the `https://slsa.dev/provenance/v1` bundle from `<registry>/-/npm/v1/attestations/<name>@<version>`), verifies it against the sha512 of `dist.integrity`, and pins the install to that exact version. Nothing is spawned on refusal. After the install the integrity in `bun.lock` (JSONC, `packages[<id>][3]`, read with `Bun.JSONC`) or `package-lock.json` (`packages["node_modules/<id>"].integrity`) must equal the verified one, else the package is removed; the verified integrity goes in `plugin-provenance.json` beside `node_modules`. The manager sets the policy on the local `NpmPluginRepository`, which then skips (scan) or rejects (`getExtensionDescriptorFromExtensionEntry`) any plugin whose recorded version or integrity doesn't match the installed one, without fetching anything. `uninstall()` drops the record entry.
 - `HttpManifestPluginRepository` imports `verifyProvenance.ts` lazily (`await import(...)`) only when a policy is set, so a host without a policy never evaluates `@sigstore/*`. The `--target browser` build of `index.ts` still succeeds with it (see `tests/shared/BrowserBundle_test.ts`).
 
+## Plugin Assets
+
+- `HttpManifestPluginRepository` manifest entries may list `assets` (paths relative to the bundle, e.g. a `.wasm`). `VersionedPluginDescriptor.assets` and `ManifestEntry.assets` carry them. User docs: `README/implementation-details.md` Plugin Assets section; decision: `design/adr/0003-plugin-assets.md`.
+- `splitAssetPaths` in `src/plugin_manager/util/PluginLoader.ts` validates them (segments of `[A-Za-z0-9._~@+-]`, no `.`/`..`). `loadPlugin`'s 6th argument downloads them beside the cached bundle first; `BundleCheck` gets the asset path as its 4th argument, and `HttpManifestPluginRepository` checks each asset digest against the same attestation (fetched once per load) and records `<asset>.sha256`.
+- `LocalFolderPluginRepository.storeBundle` puts a plugin with assets in `<folder>/<base>/<base>.js` plus assets; `removeBundle` removes that subfolder. Without assets the flat layout is unchanged.
+- `tests/fixtures/WasmAsset.ts` has a 39-byte WASM module (`answer()` returns 42) and a bundle source that loads it via `import.meta.url`.
+
 ## Entry points
 
 The package has two subpath exports targeting different audiences:
